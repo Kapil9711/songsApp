@@ -56,7 +56,7 @@ export function connectGroupSocket(): Socket | null {
   });
 
   groupSocket.on("connect_error", (error) => {
-    console.error("[GroupSocket] Connection failed:", error.message);
+    // console.error("[GroupSocket] Connection failed:", error.message);
   });
 
   groupSocket.on("disconnect", (reason) => {

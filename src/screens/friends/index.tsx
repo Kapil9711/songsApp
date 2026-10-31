@@ -21,6 +21,7 @@ import { useTheme } from "@/themes/theme.context";
 import NowPlayingBackground from "@/components/nowPlayingBackground";
 import { useExploreUsersQuery } from "@/shared/api/api.queries";
 import { useAlertStore } from "@/store/alert.store";
+import { withOpacity } from "../auth";
 import {
   useAcceptFriendRequestMutation,
   useCancelFriendRequestMutation,
@@ -1088,7 +1089,7 @@ const useStyles = () => {
       padding: r.ms(13),
       marginBottom: r.ms(14),
       borderRadius: r.ms(17),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
       borderWidth: 1,
       borderColor: border,
       gap: r.ms(11),
@@ -1190,7 +1191,8 @@ const useStyles = () => {
       padding: r.ms(4),
       marginBottom: r.ms(15),
       borderRadius: r.ms(13),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
       gap: r.ms(2),
@@ -1249,7 +1251,8 @@ const useStyles = () => {
       paddingHorizontal: r.ms(12),
       marginBottom: r.ms(18),
       borderRadius: r.ms(12),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
@@ -1286,7 +1289,8 @@ const useStyles = () => {
       alignItems: "center",
       padding: r.ms(11),
       borderRadius: r.ms(15),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
@@ -1295,7 +1299,8 @@ const useStyles = () => {
       alignItems: "center",
       padding: r.ms(10),
       borderRadius: r.ms(14),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
@@ -1435,7 +1440,8 @@ const useStyles = () => {
       marginTop: r.ms(8),
       padding: r.ms(10),
       borderRadius: r.ms(12),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
@@ -1464,7 +1470,8 @@ const useStyles = () => {
       borderRadius: r.ms(19),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
       marginBottom: r.ms(5),

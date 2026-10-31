@@ -13,7 +13,7 @@ import { ResponsiveAPI, useResponsiveStyles } from "react-native-fluid-styles";
 import { LoginPayload } from "../api/api";
 import { useLoginUserMutation } from "../api/api.queries";
 
-const withOpacity = (color: string, opacity: number) => {
+export const withOpacity = (color: string, opacity: number) => {
   if (color.startsWith("#")) {
     let hex = color.slice(1);
 

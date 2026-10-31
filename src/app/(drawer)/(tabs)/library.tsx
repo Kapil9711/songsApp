@@ -3,6 +3,7 @@ import Loading from "@/components/loading";
 import NowPlayingBackground from "@/components/nowPlayingBackground";
 import { SongSmallCard } from "@/components/songs/songSmalCard";
 import { SafeSide } from "@/hooks/useInsetStyle";
+import { withOpacity } from "@/screens/auth";
 import { useDownloadStore } from "@/store/donwload.store";
 import { usePlayerStore } from "@/store/player.store";
 import { useTheme } from "@/themes/theme.context";
@@ -357,7 +358,8 @@ const useStyles = () => {
       borderRadius: r.ms(17),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },

@@ -2,6 +2,7 @@ import { Container } from "@/components/container";
 import NowPlayingBackground from "@/components/nowPlayingBackground";
 import { SongSmallCard } from "@/components/songs/songSmalCard";
 import { SafeSide } from "@/hooks/useInsetStyle";
+import { withOpacity } from "@/screens/auth";
 import {
   useAlbumsSearchQuery,
   usePlaylistsSearchQuery,
@@ -988,7 +989,7 @@ const useStyles = () => {
     stickyArea: {
       flexShrink: 0,
       zIndex: 10,
-      backgroundColor: background,
+      backgroundColor: withOpacity(background, 0.65),
       padding: r.ms(6),
       borderRadius: r.ms(8),
     },
@@ -1000,7 +1001,7 @@ const useStyles = () => {
       gap: r.ms(11),
       paddingHorizontal: r.ms(15),
       borderRadius: r.ms(10),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.85),
       borderWidth: 1,
       borderColor: border,
     },
@@ -1028,7 +1029,7 @@ const useStyles = () => {
       borderRadius: r.ms(10),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.85),
       borderWidth: 1,
       borderColor: border,
     },
@@ -1098,7 +1099,7 @@ const useStyles = () => {
       borderRadius: r.ms(10),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
     },
 
     recentText: {
@@ -1131,7 +1132,8 @@ const useStyles = () => {
       paddingHorizontal: r.ms(13),
       paddingVertical: r.ms(10),
       borderRadius: r.ms(13),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
@@ -1269,7 +1271,8 @@ const useStyles = () => {
       width: r.ms(52),
       height: r.ms(52),
       borderRadius: r.ms(10),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
       alignItems: "center",

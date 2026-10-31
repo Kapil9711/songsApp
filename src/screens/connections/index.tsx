@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -11,7 +12,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { useResponsive } from "react-native-fluid-styles";
 
 import { Container } from "@/components/container";
@@ -20,10 +20,11 @@ import { SafeSide } from "@/hooks/useInsetStyle";
 import { useAuthStore } from "@/store/auth.store";
 import { useTheme } from "@/themes/theme.context";
 
+import { useGetFriendsQuery } from "../friends/api/api.queries";
 import { groupService } from "./group.service";
 import { useGroupStore } from "./group.store";
-import { useGetFriendsQuery } from "../friends/api/api.queries";
 
+import { withOpacity } from "../auth";
 import type { GroupInvitation, GroupMember } from "./group.types";
 
 type ActionName =
@@ -915,7 +916,8 @@ const useStyles = () => {
     },
 
     card: {
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderRadius: r.ms(12),
       padding: r.ms(12),
       marginBottom: r.ms(8),
@@ -924,7 +926,8 @@ const useStyles = () => {
     },
 
     heroCard: {
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderRadius: r.ms(14),
       padding: r.ms(14),
       borderWidth: 1,
@@ -1007,7 +1010,8 @@ const useStyles = () => {
     },
 
     memberBadge: {
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderColor: border,
     },
 
@@ -1065,7 +1069,8 @@ const useStyles = () => {
     },
 
     secondaryButton: {
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
@@ -1095,7 +1100,8 @@ const useStyles = () => {
     memberCard: {
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       padding: r.ms(10),
       borderRadius: r.ms(11),
       marginBottom: r.ms(8),
@@ -1131,7 +1137,8 @@ const useStyles = () => {
     },
 
     permissionButton: {
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
       paddingHorizontal: r.ms(8),
@@ -1204,7 +1211,8 @@ const useStyles = () => {
       flexDirection: "row",
       alignItems: "center",
       gap: r.ms(8),
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderRadius: r.ms(10),
       padding: r.ms(12),
       borderWidth: 1,

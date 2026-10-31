@@ -5,11 +5,11 @@ import { SongSmallCard } from "@/components/songs/songSmalCard";
 import { api } from "@/config/network/api.config";
 import { endpoints } from "@/config/network/endpoints";
 import { SafeSide } from "@/hooks/useInsetStyle";
+import { withOpacity } from "@/screens/auth";
 import { usePlayerStore } from "@/store/player.store";
 import { useTheme } from "@/themes/theme.context";
 import { convertSongListToPlayerList } from "@/utils/convertSongListToPlayerList";
 import { handleSongPlay } from "@/utils/handleSongPlay";
-import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, SectionList, StyleSheet, Text, View } from "react-native";
@@ -90,7 +90,7 @@ export default function HomeScreen() {
     () => (
       <View style={styles.stickyArea}>
         <View style={styles.filterSection}>
-          <View style={styles.filterHeader}>
+          {/* <View style={styles.filterHeader}>
             <View style={styles.filterTitleRow}>
               <Ionicons
                 name="people-outline"
@@ -101,10 +101,10 @@ export default function HomeScreen() {
               <Text style={styles.filterTitle}>FAVORITES FROM</Text>
             </View>
 
-            {/* <Text style={styles.filterCount}>/ */}
-            {/* {friends?.length ?? 0} friends */}
-            {/* </Text> */}
-          </View>
+            <Text style={styles.filterCount}>/
+            {friends?.length ?? 0} friends 
+            </Text>
+          </View> */}
 
           {/* <FlatList
             horizontal
@@ -235,7 +235,7 @@ export default function HomeScreen() {
             String(item?.id ?? item?._id ?? item?.name ?? index)
           }
           renderItem={renderSong}
-          renderSectionHeader={renderStickyFilters}
+          // renderSectionHeader={renderStickyFilters}
           stickySectionHeadersEnabled
           ListHeaderComponent={renderPageHeader}
           showsVerticalScrollIndicator={false}
@@ -324,7 +324,8 @@ const useStyles = () => {
       borderRadius: r.ms(17),
       alignItems: "center",
       justifyContent: "center",
-      backgroundColor: cardBackground,
+      backgroundColor: withOpacity(background, 0.7),
+
       borderWidth: 1,
       borderColor: border,
     },
