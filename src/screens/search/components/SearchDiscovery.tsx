@@ -1,5 +1,6 @@
 import { withOpacity } from "@/screens/auth";
 import { useTheme } from "@/themes/theme.context";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowUpLeft,
   Clock,
@@ -7,10 +8,12 @@ import {
   Flame,
   Headphones,
   Heart,
+  Moon,
   Music2,
   Radio,
   Sparkles,
   TrendingUp,
+  X,
 } from "lucide-react-native";
 import { memo, useMemo } from "react";
 import {
@@ -32,23 +35,55 @@ const TRENDING_SEARCHES = [
 ];
 
 const BROWSE_VIBES = [
-  { label: "Romantic", query: "Romance", icon: Heart },
-  { label: "Chill", query: "Chill", icon: Headphones },
-  { label: "Party", query: "Party", icon: Flame },
-  { label: "90s Hits", query: "1990s", icon: Disc3 },
-  { label: "Punjabi", query: "Punjabi", icon: Radio },
-  { label: "Acoustic", query: "Acoustic", icon: Music2 },
+  {
+    label: "Romantic",
+    subtitle: "Heartfelt melodies",
+    query: "Romance",
+    icon: Heart,
+  },
+  {
+    label: "Chill",
+    subtitle: "Easy & mellow",
+    query: "Chill",
+    icon: Headphones,
+  },
+  {
+    label: "Party",
+    subtitle: "High energy mixes",
+    query: "Party",
+    icon: Flame,
+  },
+  {
+    label: "90s Hits",
+    subtitle: "Golden nostalgia",
+    query: "1990s",
+    icon: Disc3,
+  },
+  {
+    label: "Punjabi",
+    subtitle: "Top beats & bass",
+    query: "Punjabi",
+    icon: Radio,
+  },
+  {
+    label: "Late Night",
+    subtitle: "Lo-fi & acoustic",
+    query: "Acoustic",
+    icon: Moon,
+  },
 ];
 
 interface SearchDiscoveryProps {
   recentSearches: string[];
   onSelectSearch: (query: string) => void;
+  onRemoveRecent: (query: string) => void;
   onClearRecent: () => void;
 }
 
 const SearchDiscovery = ({
   recentSearches,
   onSelectSearch,
+  onRemoveRecent,
   onClearRecent,
 }: SearchDiscoveryProps) => {
   const { Theme } = useTheme();
@@ -59,14 +94,14 @@ const SearchDiscovery = ({
   return (
     <View style={styles.root}>
       <View style={styles.bentoLayout}>
-        {/* Left Column: Recent Searches + Browse Vibes */}
+        {/* Left Column: Recent Chips + Trending Searches */}
         <View style={styles.leftColumn}>
           {recentSearches.length > 0 ? (
             <View style={styles.card}>
               <View style={styles.sectionHeader}>
                 <View style={styles.sectionTitleRow}>
                   <Clock size={14} color={Theme.colors.primary} />
-                  <Text style={styles.sectionTitle}>RECENT SEARCHES</Text>
+                  <Text style={styles.sectionTitle}>RECENT</Text>
                 </View>
 
                 <Pressable onPress={onClearRecent} hitSlop={8}>
@@ -74,30 +109,37 @@ const SearchDiscovery = ({
                 </Pressable>
               </View>
 
-              <View style={styles.recentList}>
+              <View style={styles.recentChipsWrap}>
                 {recentSearches.map((item) => (
-                  <Pressable
-                    key={item}
-                    onPress={() => onSelectSearch(item)}
-                    style={({ pressed }) => [
-                      styles.recentRow,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View style={styles.recentIconWrap}>
+                  <View key={item} style={styles.recentChip}>
+                    <Pressable
+                      onPress={() => onSelectSearch(item)}
+                      style={({ pressed }) => [
+                        styles.recentChipTap,
+                        pressed && styles.pressed,
+                      ]}
+                    >
                       <Clock
-                        size={14}
-                        color={withOpacity(Theme.colors.text, 0.7)}
+                        size={12}
+                        color={withOpacity(Theme.colors.text, 0.6)}
                       />
-                    </View>
-                    <Text numberOfLines={1} style={styles.recentText}>
-                      {item}
-                    </Text>
-                    <ArrowUpLeft
-                      size={16}
-                      color={withOpacity(Theme.colors.text, 0.45)}
-                    />
-                  </Pressable>
+                      <Text numberOfLines={1} style={styles.recentChipText}>
+                        {item}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => onRemoveRecent(item)}
+                      hitSlop={6}
+                      accessibilityLabel={`Remove ${item}`}
+                      style={styles.recentRemoveBtn}
+                    >
+                      <X
+                        size={12}
+                        color={withOpacity(Theme.colors.text, 0.6)}
+                      />
+                    </Pressable>
+                  </View>
                 ))}
               </View>
             </View>
@@ -106,43 +148,8 @@ const SearchDiscovery = ({
           <View style={styles.card}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
-                <Sparkles size={14} color={Theme.colors.primary} />
-                <Text style={styles.sectionTitle}>BROWSE VIBES</Text>
-              </View>
-            </View>
-
-            <View style={styles.vibesGrid}>
-              {BROWSE_VIBES.map((vibe) => {
-                const Icon = vibe.icon;
-                return (
-                  <Pressable
-                    key={vibe.label}
-                    onPress={() => onSelectSearch(vibe.query)}
-                    style={({ pressed }) => [
-                      styles.vibeTile,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View style={styles.vibeIconBadge}>
-                      <Icon size={16} color={Theme.colors.primary} />
-                    </View>
-                    <Text numberOfLines={1} style={styles.vibeLabel}>
-                      {vibe.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-
-        {/* Right Column: Trending Searches */}
-        <View style={styles.rightColumn}>
-          <View style={styles.card}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
                 <TrendingUp size={14} color={Theme.colors.primary} />
-                <Text style={styles.sectionTitle}>TRENDING SEARCHES</Text>
+                <Text style={styles.sectionTitle}>TRENDING NOW</Text>
               </View>
             </View>
 
@@ -183,11 +190,61 @@ const SearchDiscovery = ({
                 </Pressable>
               ))}
             </View>
+          </View>
+        </View>
+
+        {/* Right Column: Curated Vibes Bento Grid */}
+        <View style={styles.rightColumn}>
+          <View style={styles.card}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionTitleRow}>
+                <Sparkles size={14} color={Theme.colors.primary} />
+                <Text style={styles.sectionTitle}>EXPLORE BY VIBE</Text>
+              </View>
+            </View>
+
+            <View style={styles.vibesGrid}>
+              {BROWSE_VIBES.map((vibe) => {
+                const Icon = vibe.icon;
+                return (
+                  <Pressable
+                    key={vibe.label}
+                    onPress={() => onSelectSearch(vibe.query)}
+                    style={({ pressed }) => [
+                      styles.vibeCard,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <LinearGradient
+                      colors={[
+                        withOpacity(Theme.colors.primary, 0.16),
+                        withOpacity(Theme.colors.primary, 0.04),
+                      ]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.vibeGradient}
+                    >
+                      <View style={styles.vibeIconBadge}>
+                        <Icon size={17} color={Theme.colors.primary} />
+                      </View>
+                      <View style={styles.vibeCopy}>
+                        <Text numberOfLines={1} style={styles.vibeLabel}>
+                          {vibe.label}
+                        </Text>
+                        <Text numberOfLines={1} style={styles.vibeSubtitle}>
+                          {vibe.subtitle}
+                        </Text>
+                      </View>
+                    </LinearGradient>
+                  </Pressable>
+                );
+              })}
+            </View>
 
             <View style={styles.discoveryFooter}>
               <Music2 size={14} color={Theme.colors.primary} />
               <Text style={styles.footerText}>
-                Tap any vibe or trend to explore instantly.
+                Tap any vibe or trend to jump straight into the music.
               </Text>
             </View>
           </View>
@@ -207,34 +264,34 @@ const useStyles = (isLargeScreen: boolean) => {
       StyleSheet.create({
         root: {
           paddingHorizontal: isLargeScreen ? 16 : 10,
-          paddingTop: 8,
+          paddingTop: 4,
           paddingBottom: 120,
         },
 
         bentoLayout: {
           flexDirection: isLargeScreen ? "row" : "column",
-          gap: 16,
+          gap: 14,
           alignItems: "flex-start",
         },
 
         leftColumn: {
-          flex: isLargeScreen ? 1.2 : undefined,
+          flex: isLargeScreen ? 0.95 : undefined,
           width: isLargeScreen ? undefined : "100%",
-          gap: 16,
+          gap: 14,
         },
 
         rightColumn: {
-          flex: isLargeScreen ? 0.9 : undefined,
+          flex: isLargeScreen ? 1.25 : undefined,
           width: isLargeScreen ? undefined : "100%",
         },
 
         card: {
           borderRadius: 22,
-          padding: isLargeScreen ? 20 : 16,
+          padding: isLargeScreen ? 18 : 14,
           backgroundColor: withOpacity(Theme.colors.text, 0.035),
           borderWidth: 1,
           borderColor: withOpacity(Theme.colors.text, 0.08),
-          gap: 14,
+          gap: 12,
         },
 
         sectionHeader: {
@@ -262,69 +319,47 @@ const useStyles = (isLargeScreen: boolean) => {
           color: Theme.colors.primary,
         },
 
-        recentList: {
+        recentChipsWrap: {
+          flexDirection: "row",
+          flexWrap: "wrap",
           gap: 8,
         },
 
-        recentRow: {
+        recentChip: {
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
-          padding: 10,
-          borderRadius: 14,
-          backgroundColor: withOpacity(Theme.colors.text, 0.04),
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.text, 0.05),
           borderWidth: 1,
-          borderColor: withOpacity(Theme.colors.text, 0.06),
+          borderColor: withOpacity(Theme.colors.text, 0.1),
+          paddingLeft: 10,
+          paddingRight: 6,
+          paddingVertical: 6,
+          gap: 6,
+          maxWidth: "100%",
         },
 
-        recentIconWrap: {
-          width: 30,
-          height: 30,
-          borderRadius: 10,
-          backgroundColor: withOpacity(Theme.colors.text, 0.06),
+        recentChipTap: {
+          flexDirection: "row",
           alignItems: "center",
-          justifyContent: "center",
+          gap: 6,
+          flexShrink: 1,
         },
 
-        recentText: {
-          flex: 1,
-          fontSize: 14,
+        recentChipText: {
+          fontSize: 13,
           fontWeight: "600",
           color: Theme.colors.text,
+          maxWidth: 160,
         },
 
-        vibesGrid: {
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 10,
-        },
-
-        vibeTile: {
-          width: isLargeScreen ? "31.6%" : "48.2%",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 10,
-          padding: 12,
-          borderRadius: 16,
-          backgroundColor: withOpacity(Theme.colors.primary, 0.08),
-          borderWidth: 1,
-          borderColor: withOpacity(Theme.colors.primary, 0.2),
-        },
-
-        vibeIconBadge: {
-          width: 32,
-          height: 32,
-          borderRadius: 10,
-          backgroundColor: withOpacity(Theme.colors.background, 0.7),
+        recentRemoveBtn: {
+          width: 18,
+          height: 18,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.text, 0.08),
           alignItems: "center",
           justifyContent: "center",
-        },
-
-        vibeLabel: {
-          flex: 1,
-          fontSize: 13,
-          fontWeight: "700",
-          color: Theme.colors.text,
         },
 
         trendingList: {
@@ -370,6 +405,49 @@ const useStyles = (isLargeScreen: boolean) => {
           fontSize: 14,
           fontWeight: "600",
           color: Theme.colors.text,
+        },
+
+        vibesGrid: {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 10,
+        },
+
+        vibeCard: {
+          width: isLargeScreen ? "31.8%" : "48.4%",
+          borderRadius: 18,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.22),
+        },
+
+        vibeGradient: {
+          padding: 14,
+          gap: 12,
+        },
+
+        vibeIconBadge: {
+          width: 36,
+          height: 36,
+          borderRadius: 12,
+          backgroundColor: withOpacity(Theme.colors.background, 0.7),
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        vibeCopy: {
+          gap: 2,
+        },
+
+        vibeLabel: {
+          fontSize: 14,
+          fontWeight: "800",
+          color: Theme.colors.text,
+        },
+
+        vibeSubtitle: {
+          fontSize: 11,
+          color: withOpacity(Theme.colors.text, 0.65),
         },
 
         discoveryFooter: {

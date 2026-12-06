@@ -12,12 +12,19 @@ import {
   MemoizedSearchDiscovery,
   SEARCH_LARGE_BREAKPOINT,
 } from "@/screens/search/components/SearchDiscovery";
+import {
+  MemoizedSearchOverviewResults,
+  SearchFocusSection,
+  SearchItem,
+  getSearchItemImage,
+  getSearchItemName,
+} from "@/screens/search/components/SearchOverviewResults";
 import { usePlayerStore } from "@/store/player.store";
 import { useTheme } from "@/themes/theme.context";
 import { handleSongPlay } from "@/utils/handleSongPlay";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { ChevronRight, Disc3, ListMusic, Search, X } from "lucide-react-native";
+import { ArrowLeft, Disc3, ListMusic, Search, X } from "lucide-react-native";
 import {
   ComponentRef,
   useCallback,
@@ -29,7 +36,6 @@ import {
 import {
   ActivityIndicator,
   Animated,
-  FlatList,
   Image,
   Keyboard,
   Pressable,
@@ -40,71 +46,14 @@ import {
   useWindowDimensions,
 } from "react-native";
 
-const CATEGORIES = ["All", "Songs", "Albums", "Playlists"] as const;
-
-type SearchCategory = (typeof CATEGORIES)[number];
-
 const RECENT_SEARCHES_KEY = "@riffly/recent-searches";
-const MAX_RECENT_SEARCHES = 5;
-
-type SearchItem = {
-  id?: string | number;
-  _id?: string;
-  name?: string;
-  title?: string;
-  image?: { url?: string }[];
-  imageUrl?: string;
-  artwork?: string;
-  [key: string]: any;
-};
-
-type SearchResult =
-  | {
-      kind: "song";
-      item: SearchItem;
-    }
-  | {
-      kind: "album";
-      item: SearchItem;
-    }
-  | {
-      kind: "playlist";
-      item: SearchItem;
-    };
-
-type DisplayResultRow =
-  | {
-      rowType: "song";
-      id: string;
-      item: SearchItem;
-    }
-  | {
-      rowType: "collection";
-      id: string;
-      kind: "album" | "playlist";
-      item: SearchItem;
-    }
-  | {
-      rowType: "collection-group";
-      id: string;
-      items: { kind: "album" | "playlist"; item: SearchItem }[];
-    };
+const MAX_RECENT_SEARCHES = 6;
 
 const getCollectionColumns = (width: number) => {
   if (width >= 1080) return 4;
   if (width >= SEARCH_LARGE_BREAKPOINT) return 3;
   return 2;
 };
-
-const getItemName = (item: SearchItem) => item.name ?? item.title ?? "Untitled";
-
-const getItemImage = (item: SearchItem) =>
-  item.image?.[2]?.url ??
-  item.image?.[1]?.url ??
-  item.image?.[0]?.url ??
-  item.imageUrl ??
-  item.artwork ??
-  undefined;
 
 export default function SearchScreen() {
   const { Theme } = useTheme();
@@ -116,51 +65,43 @@ export default function SearchScreen() {
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [category, setCategory] = useState<SearchCategory>("All");
+  const [focusSection, setFocusSection] =
+    useState<SearchFocusSection>("overview");
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [recentSearchesLoaded, setRecentSearchesLoaded] = useState(false);
   const [isDebouncing, setIsDebouncing] = useState(false);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
 
-  // Restore recent searches from AsyncStorage.
   useEffect(() => {
     let mounted = true;
-
     const loadRecentSearches = async () => {
       try {
         const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
-
         if (mounted && stored) {
           const parsed: unknown = JSON.parse(stored);
-
           if (Array.isArray(parsed)) {
-            const validSearches = parsed.filter(
+            const valid = parsed.filter(
               (value): value is string => typeof value === "string",
             );
-            setRecentSearches(validSearches.slice(0, MAX_RECENT_SEARCHES));
+            setRecentSearches(valid.slice(0, MAX_RECENT_SEARCHES));
           }
         }
       } catch (error) {
         console.warn("Failed to load recent searches", error);
       } finally {
-        if (mounted) {
-          setRecentSearchesLoaded(true);
-        }
+        if (mounted) setRecentSearchesLoaded(true);
       }
     };
 
     void loadRecentSearches();
-
     return () => {
       mounted = false;
     };
   }, []);
 
-  // Persist recent searches after loading saved history.
   useEffect(() => {
     if (!recentSearchesLoaded) return;
-
     AsyncStorage.setItem(
       RECENT_SEARCHES_KEY,
       JSON.stringify(recentSearches),
@@ -169,25 +110,21 @@ export default function SearchScreen() {
     });
   }, [recentSearches, recentSearchesLoaded]);
 
-  // Debounce search input.
   useEffect(() => {
     const trimmedQuery = query.trim();
-
     if (trimmedQuery === debouncedQuery) {
       setIsDebouncing(false);
       return;
     }
 
     setIsDebouncing(true);
-
     const timeout = setTimeout(() => {
       setDebouncedQuery(trimmedQuery);
+      setFocusSection("overview");
       setIsDebouncing(false);
     }, 350);
 
-    return () => {
-      clearTimeout(timeout);
-    };
+    return () => clearTimeout(timeout);
   }, [query, debouncedQuery]);
 
   const searchParams = useMemo(
@@ -207,7 +144,7 @@ export default function SearchScreen() {
 
   useEffect(() => {
     scrollY.setValue(0);
-  }, [showResults, scrollY]);
+  }, [showResults, focusSection, scrollY]);
 
   const eyebrowOpacity = scrollY.interpolate({
     inputRange: [0, 36],
@@ -256,77 +193,37 @@ export default function SearchScreen() {
     [playlistsQuery.data],
   );
 
-  const mixedResults = useMemo<SearchResult[]>(
-    () => [
-      ...songs.map((item: SearchItem) => ({ kind: "song" as const, item })),
-      ...albums.map((item: SearchItem) => ({ kind: "album" as const, item })),
-      ...playlists.map((item: SearchItem) => ({
-        kind: "playlist" as const,
-        item,
-      })),
-    ],
-    [songs, albums, playlists],
-  );
+  const totalOverviewCount = songs.length + albums.length + playlists.length;
 
   const activeQuery =
-    category === "Songs"
+    focusSection === "songs"
       ? songsQuery
-      : category === "Albums"
+      : focusSection === "albums"
         ? albumsQuery
-        : category === "Playlists"
+        : focusSection === "playlists"
           ? playlistsQuery
           : null;
 
-  const results = useMemo<SearchResult[]>(() => {
-    if (category === "All") {
-      return mixedResults;
-    }
+  const focusedItems: SearchItem[] = useMemo(() => {
+    if (focusSection === "songs") return songs;
+    if (focusSection === "albums") return albums;
+    if (focusSection === "playlists") return playlists;
+    return [];
+  }, [focusSection, songs, albums, playlists]);
 
-    return (activeQuery?.data?.pages.flat() ?? []).map((item: SearchItem) => ({
-      kind:
-        category === "Albums"
-          ? ("album" as const)
-          : category === "Playlists"
-            ? ("playlist" as const)
-            : ("song" as const),
-      item,
-    }));
-  }, [category, mixedResults, activeQuery?.data]);
-
-  const songResultsOnly = useMemo(
-    () =>
-      results
-        .filter((r): r is Extract<SearchResult, { kind: "song" }> => r.kind === "song")
-        .map((r) => r.item),
-    [results],
-  );
-
-  const anyInitialPending =
-    category === "All"
-      ? songsQuery.isPending ||
-        albumsQuery.isPending ||
-        playlistsQuery.isPending
-      : Boolean(activeQuery?.isPending);
-
-  const anyFetching =
-    category === "All"
-      ? songsQuery.isFetching ||
-        albumsQuery.isFetching ||
-        playlistsQuery.isFetching
-      : Boolean(activeQuery?.isFetching);
-
-  const isFirstPageLoading =
+  const isOverviewLoading =
     showResults &&
+    focusSection === "overview" &&
     (isDebouncing ||
-      (anyInitialPending && results.length === 0) ||
-      (anyFetching && results.length === 0));
+      ((songsQuery.isPending ||
+        albumsQuery.isPending ||
+        playlistsQuery.isPending) &&
+        totalOverviewCount === 0));
 
-  const isFetchingNextPage =
-    category === "All"
-      ? songsQuery.isFetchingNextPage ||
-        albumsQuery.isFetchingNextPage ||
-        playlistsQuery.isFetchingNextPage
-      : Boolean(activeQuery?.isFetchingNextPage);
+  const isFocusedLoading =
+    showResults &&
+    focusSection !== "overview" &&
+    (isDebouncing || (Boolean(activeQuery?.isPending) && focusedItems.length === 0));
 
   const handleSearch = useCallback((value: string) => {
     setQuery(value);
@@ -357,127 +254,91 @@ export default function SearchScreen() {
       rememberSearch(value);
       setQuery(value);
       setDebouncedQuery(value.trim());
+      setFocusSection("overview");
       setIsDebouncing(false);
       inputRef.current?.focus();
     },
     [rememberSearch],
   );
 
+  const removeRecent = useCallback((value: string) => {
+    setRecentSearches((prev) =>
+      prev.filter((entry) => entry.toLowerCase() !== value.toLowerCase()),
+    );
+  }, []);
+
   const clearSearch = useCallback(() => {
     setQuery("");
     setDebouncedQuery("");
-    setCategory("All");
+    setFocusSection("overview");
     setIsDebouncing(false);
     inputRef.current?.focus();
   }, []);
 
+  const handlePlaySong = useCallback(
+    (index: number, list: SearchItem[]) => {
+      Keyboard.dismiss();
+      rememberSearch(debouncedQuery || getSearchItemName(list[index] ?? {}));
+      void handleSongPlay(index, list, true);
+    },
+    [debouncedQuery, rememberSearch],
+  );
+
+  const handleOpenCollection = useCallback(
+    (item: SearchItem, kind: "album" | "playlist") => {
+      const name = getSearchItemName(item);
+      rememberSearch(debouncedQuery || name);
+      router.push({
+        pathname: "/(drawer)/(tabs)/search/song",
+        params: {
+          id: item.id ?? item._id,
+          isAlbum: kind === "album" ? 1 : 0,
+        },
+      });
+    },
+    [debouncedQuery, rememberSearch, router],
+  );
+
   const handleLoadMore = useCallback(() => {
-    if (!showResults) return;
-
-    if (category === "All") {
-      if (songsQuery.hasNextPage && !songsQuery.isFetching) {
-        void songsQuery.fetchNextPage();
-      }
-      if (albumsQuery.hasNextPage && !albumsQuery.isFetching) {
-        void albumsQuery.fetchNextPage();
-      }
-      if (playlistsQuery.hasNextPage && !playlistsQuery.isFetching) {
-        void playlistsQuery.fetchNextPage();
-      }
-      return;
-    }
-
+    if (!showResults || focusSection === "overview") return;
     if (activeQuery?.hasNextPage && !activeQuery.isFetching) {
       void activeQuery.fetchNextPage();
     }
-  }, [
-    showResults,
-    category,
-    songsQuery,
-    albumsQuery,
-    playlistsQuery,
-    activeQuery,
-  ]);
+  }, [showResults, focusSection, activeQuery]);
 
-  const isCollectionTab = category === "Albums" || category === "Playlists";
-  const activeNumColumns = isCollectionTab
-    ? collectionColumns
-    : category === "Songs" && isLargeScreen
-      ? 2
-      : 1;
+  const focusedNumColumns =
+    focusSection === "songs"
+      ? isLargeScreen
+        ? 2
+        : 1
+      : collectionColumns;
 
-  const displayRows = useMemo<DisplayResultRow[]>(() => {
-    if (category === "All") {
-      const songRows: DisplayResultRow[] = songs.map(
-        (item: SearchItem, idx: number) => ({
-          rowType: "song",
-          id: `song-${String(item.id ?? item._id ?? idx)}`,
-          item,
-        }),
-      );
-
-      const allCollections = [
-        ...albums.map((item: SearchItem) => ({
-          kind: "album" as const,
-          item,
-        })),
-        ...playlists.map((item: SearchItem) => ({
-          kind: "playlist" as const,
-          item,
-        })),
-      ];
-
-      const groupedCollections: DisplayResultRow[] = [];
-      for (let i = 0; i < allCollections.length; i += collectionColumns) {
-        const chunk = allCollections.slice(i, i + collectionColumns);
-        groupedCollections.push({
-          rowType: "collection-group",
-          id: `col-group-${i}`,
-          items: chunk,
-        });
+  const renderFocusedItem = useCallback(
+    ({ item, index }: { item: SearchItem; index: number }) => {
+      if (focusSection === "songs") {
+        return (
+          <View style={styles.resultCell}>
+            <SongSmallCard
+              isActive={activeMediaId === item.id}
+              title={getSearchItemName(item)}
+              image={getSearchItemImage(item) as any}
+              number={index + 1}
+              song={item}
+              onPress={() => handlePlaySong(index, focusedItems)}
+            />
+          </View>
+        );
       }
 
-      return [...songRows, ...groupedCollections];
-    }
-
-    return results.map((res, idx) => {
-      const id = String(res.item.id ?? res.item._id ?? idx);
-      if (res.kind === "song") {
-        return { rowType: "song", id: `song-${id}`, item: res.item };
-      }
-      return {
-        rowType: "collection",
-        id: `${res.kind}-${id}`,
-        kind: res.kind,
-        item: res.item,
-      };
-    });
-  }, [category, songs, albums, playlists, collectionColumns, results]);
-
-  const renderCollectionCard = useCallback(
-    (
-      item: SearchItem,
-      collectionKind: "album" | "playlist",
-      key?: string,
-    ) => {
-      const name = getItemName(item);
-      const image = getItemImage(item);
-      const id = item.id ?? item._id;
-      const isAlbum = collectionKind === "album";
+      const isAlbum = focusSection === "albums";
+      const name = getSearchItemName(item);
+      const image = getSearchItemImage(item);
 
       return (
         <Pressable
-          key={key}
-          onPress={() => {
-            rememberSearch(debouncedQuery || name);
-            router.push({
-              pathname: "/(drawer)/(tabs)/search/song",
-              params: {
-                id,
-                isAlbum: isAlbum ? 1 : 0,
-              },
-            });
-          }}
+          onPress={() =>
+            handleOpenCollection(item, isAlbum ? "album" : "playlist")
+          }
           style={({ pressed }) => [
             styles.resultCell,
             styles.collectionCard,
@@ -511,65 +372,14 @@ export default function SearchScreen() {
         </Pressable>
       );
     },
-    [styles, rememberSearch, debouncedQuery, router, Theme],
-  );
-
-  const renderResultItem = useCallback(
-    ({ item }: { item: DisplayResultRow }) => {
-      if (item.rowType === "song") {
-        const songIndex = Math.max(
-          songResultsOnly.findIndex((s) => s.id === item.item.id),
-          0,
-        );
-
-        return (
-          <View style={styles.resultCell}>
-            <SongSmallCard
-              isActive={activeMediaId === item.item.id}
-              title={getItemName(item.item)}
-              image={getItemImage(item.item) as any}
-              number={songIndex + 1}
-              song={item.item}
-              onPress={() => {
-                Keyboard.dismiss();
-                rememberSearch(debouncedQuery || getItemName(item.item));
-                void handleSongPlay(songIndex, songResultsOnly, true);
-              }}
-            />
-          </View>
-        );
-      }
-
-      if (item.rowType === "collection-group") {
-        const emptySlots = collectionColumns - item.items.length;
-        return (
-          <View style={styles.collectionGroupRow}>
-            {item.items.map((entry, idx) =>
-              renderCollectionCard(
-                entry.item,
-                entry.kind,
-                `${item.id}-${String(entry.item.id ?? entry.item._id ?? idx)}`,
-              ),
-            )}
-            {emptySlots > 0
-              ? Array.from({ length: emptySlots }).map((_, idx) => (
-                  <View key={`spacer-${idx}`} style={styles.resultCell} />
-                ))
-              : null}
-          </View>
-        );
-      }
-
-      return renderCollectionCard(item.item, item.kind);
-    },
     [
+      focusSection,
       styles,
-      songResultsOnly,
       activeMediaId,
-      rememberSearch,
-      debouncedQuery,
-      collectionColumns,
-      renderCollectionCard,
+      focusedItems,
+      handlePlaySong,
+      handleOpenCollection,
+      Theme,
     ],
   );
 
@@ -642,7 +452,7 @@ export default function SearchScreen() {
           </View>
         </View>
 
-        {/* Body: Discovery vs Results (category tabs scroll with content) */}
+        {/* Body */}
         {!showResults ? (
           <Animated.ScrollView
             showsVerticalScrollIndicator={false}
@@ -650,48 +460,72 @@ export default function SearchScreen() {
             onScroll={handleScroll}
             scrollEventThrottle={16}
           >
-            <View style={styles.categoryWrapDiscovery}>
-              {CATEGORIES.map((item) => {
-                const active = category === item;
-                return (
-                  <Pressable
-                    key={item}
-                    onPress={() => setCategory(item)}
-                    style={({ pressed }) => [
-                      styles.categoryChip,
-                      active && styles.categoryChipActive,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.categoryText,
-                        active && styles.categoryTextActive,
-                      ]}
-                    >
-                      {item}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             <MemoizedSearchDiscovery
               recentSearches={recentSearches}
               onSelectSearch={selectSearch}
+              onRemoveRecent={removeRecent}
               onClearRecent={() => setRecentSearches([])}
             />
           </Animated.ScrollView>
+        ) : focusSection === "overview" ? (
+          <Animated.ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+          >
+            {isOverviewLoading ? (
+              <View style={styles.emptyState}>
+                <ActivityIndicator size="large" color={Theme.colors.primary} />
+                <Text style={styles.emptyTitle}>Finding your sound...</Text>
+                <Text style={styles.emptyDescription}>
+                  Searching songs, albums, and playlists for "{debouncedQuery}".
+                </Text>
+              </View>
+            ) : totalOverviewCount === 0 ? (
+              <View style={styles.emptyState}>
+                <View style={styles.emptyIcon}>
+                  <Search size={26} color={Theme.colors.primary} />
+                </View>
+                <Text style={styles.emptyTitle}>No results found</Text>
+                <Text style={styles.emptyDescription}>
+                  We couldn't find anything for "{debouncedQuery}". Try another
+                  keyword or vibe.
+                </Text>
+                <Pressable
+                  onPress={clearSearch}
+                  style={({ pressed }) => [
+                    styles.resetButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.resetButtonText}>Explore music</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <MemoizedSearchOverviewResults
+                songs={songs}
+                albums={albums}
+                playlists={playlists}
+                activeMediaId={activeMediaId}
+                onPlaySong={handlePlaySong}
+                onOpenCollection={handleOpenCollection}
+                onFocusSection={setFocusSection}
+              />
+            )}
+          </Animated.ScrollView>
         ) : (
-          <Animated.FlatList<DisplayResultRow>
-            key={`search-${category}-${activeNumColumns}`}
-            data={displayRows}
-            numColumns={activeNumColumns}
+          <Animated.FlatList<SearchItem>
+            key={`focused-${focusSection}-${focusedNumColumns}`}
+            data={focusedItems}
+            numColumns={focusedNumColumns}
             columnWrapperStyle={
-              activeNumColumns > 1 ? styles.columnWrapper : undefined
+              focusedNumColumns > 1 ? styles.columnWrapper : undefined
             }
-            keyExtractor={(item) => item.id}
-            renderItem={renderResultItem}
+            keyExtractor={(item, index) =>
+              `${focusSection}-${String(item.id ?? item._id ?? index)}`
+            }
+            renderItem={renderFocusedItem}
             contentContainerStyle={styles.resultsContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -700,98 +534,40 @@ export default function SearchScreen() {
             onEndReached={handleLoadMore}
             onEndReachedThreshold={0.4}
             ListHeaderComponent={
-              <View style={styles.resultsHeaderBlock}>
-                <View style={styles.categoryWrapResults}>
-                  {CATEGORIES.map((item) => {
-                    const active = category === item;
-                    return (
-                      <Pressable
-                        key={item}
-                        onPress={() => setCategory(item)}
-                        style={({ pressed }) => [
-                          styles.categoryChip,
-                          active && styles.categoryChipActive,
-                          pressed && styles.pressed,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.categoryText,
-                            active && styles.categoryTextActive,
-                          ]}
-                        >
-                          {item}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+              <View style={styles.focusedHeader}>
+                <Pressable
+                  onPress={() => setFocusSection("overview")}
+                  style={({ pressed }) => [
+                    styles.backOverviewPill,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <ArrowLeft size={14} color={Theme.colors.primary} />
+                  <Text style={styles.backOverviewText}>All results</Text>
+                </Pressable>
 
-                <View style={styles.resultsHeader}>
-                  <View>
-                    <Text style={styles.resultsTitle}>
-                      {isDebouncing
-                        ? "Finding your sound..."
-                        : `${category} results`}
-                    </Text>
-                    <Text style={styles.resultsSubtitle}>
-                      {isDebouncing
-                        ? "Updating matches"
-                        : `${results.length} ${
-                            results.length === 1 ? "match" : "matches"
-                          } for "${debouncedQuery}"`}
-                    </Text>
-                  </View>
-
-                  {(isDebouncing || isFirstPageLoading) && (
-                    <ActivityIndicator
-                      color={Theme.colors.primary}
-                      size="small"
-                    />
-                  )}
-                </View>
+                <Text style={styles.focusedTitle}>
+                  {focusSection.charAt(0).toUpperCase() + focusSection.slice(1)}{" "}
+                  ({focusedItems.length})
+                </Text>
               </View>
             }
             ListEmptyComponent={
               <View style={styles.emptyState}>
-                {isFirstPageLoading ? (
-                  <>
-                    <ActivityIndicator
-                      size="large"
-                      color={Theme.colors.primary}
-                    />
-                    <Text style={styles.emptyTitle}>
-                      Loading {category.toLowerCase()}...
-                    </Text>
-                    <Text style={styles.emptyDescription}>
-                      Please wait while we find your results.
-                    </Text>
-                  </>
+                {isFocusedLoading ? (
+                  <ActivityIndicator
+                    size="large"
+                    color={Theme.colors.primary}
+                  />
                 ) : (
-                  <>
-                    <View style={styles.emptyIcon}>
-                      <Search size={26} color={Theme.colors.primary} />
-                    </View>
-                    <Text style={styles.emptyTitle}>No results found</Text>
-                    <Text style={styles.emptyDescription}>
-                      We couldn't find {category.toLowerCase()} for "
-                      {debouncedQuery}". Try another search.
-                    </Text>
-                    <Pressable
-                      onPress={clearSearch}
-                      style={({ pressed }) => [
-                        styles.resetButton,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Text style={styles.resetButtonText}>Explore music</Text>
-                    </Pressable>
-                  </>
+                  <Text style={styles.emptyTitle}>
+                    No {focusSection} found for "{debouncedQuery}"
+                  </Text>
                 )}
               </View>
             }
             ListFooterComponent={
-              isFetchingNextPage ? (
+              activeQuery?.isFetchingNextPage ? (
                 <View style={styles.listFooter}>
                   <ActivityIndicator color={Theme.colors.primary} />
                   <Text style={styles.footerLoadingText}>Loading more...</Text>
@@ -819,14 +595,14 @@ const useStyles = (isLargeScreen: boolean) => {
           paddingHorizontal: isLargeScreen ? 16 : 10,
           paddingTop: 10,
           paddingBottom: 10,
-          gap: 12,
+          gap: 10,
         },
 
         headerTopRow: {
           flexDirection: isLargeScreen ? "row" : "column",
           alignItems: isLargeScreen ? "flex-end" : "stretch",
           justifyContent: "space-between",
-          gap: isLargeScreen ? 24 : 14,
+          gap: isLargeScreen ? 24 : 10,
         },
 
         titleBlock: {
@@ -901,52 +677,6 @@ const useStyles = (isLargeScreen: boolean) => {
           justifyContent: "center",
         },
 
-        categoryWrapDiscovery: {
-          paddingHorizontal: isLargeScreen ? 16 : 10,
-          paddingTop: 2,
-          paddingBottom: 6,
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 8,
-        },
-
-        resultsHeaderBlock: {
-          gap: 10,
-        },
-
-        categoryWrapResults: {
-          paddingTop: 2,
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: 8,
-        },
-
-        categoryChip: {
-          paddingHorizontal: 15,
-          paddingVertical: 8,
-          borderRadius: 999,
-          backgroundColor: withOpacity(Theme.colors.text, 0.05),
-          borderWidth: 1,
-          borderColor: withOpacity(Theme.colors.text, 0.1),
-        },
-
-        categoryChipActive: {
-          backgroundColor: Theme.colors.primary,
-          borderColor: Theme.colors.primary,
-        },
-
-        categoryText: {
-          fontSize: 13,
-          fontWeight: "600",
-          color: withOpacity(Theme.colors.text, 0.8),
-        },
-
-        categoryTextActive: {
-          color: Theme.colors.background,
-          fontWeight: "700",
-        },
-
-        // Results
         resultsContent: {
           paddingHorizontal: isLargeScreen ? 16 : 10,
           paddingBottom: 120,
@@ -957,32 +687,40 @@ const useStyles = (isLargeScreen: boolean) => {
           gap: 8,
         },
 
-        resultsHeader: {
+        focusedHeader: {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
           paddingVertical: 6,
+          gap: 10,
         },
 
-        resultsTitle: {
-          fontSize: 17,
+        backOverviewPill: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: 12,
+          paddingVertical: 7,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.14),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.25),
+        },
+
+        backOverviewText: {
+          fontSize: 12,
+          fontWeight: "700",
+          color: Theme.colors.primary,
+        },
+
+        focusedTitle: {
+          fontSize: 15,
           fontWeight: "800",
           color: Theme.colors.text,
         },
 
-        resultsSubtitle: {
-          fontSize: 12,
-          color: withOpacity(Theme.colors.text, 0.6),
-          marginTop: 2,
-        },
-
         resultCell: {
           flex: 1,
-        },
-
-        collectionGroupRow: {
-          flexDirection: "row",
-          gap: 8,
         },
 
         collectionCard: {
@@ -1018,13 +756,13 @@ const useStyles = (isLargeScreen: boolean) => {
         },
 
         collectionTitle: {
-          fontSize: 14,
+          fontSize: 13,
           fontWeight: "700",
           color: Theme.colors.text,
         },
 
         collectionBadge: {
-          paddingHorizontal: 8,
+          paddingHorizontal: 7,
           paddingVertical: 2,
           borderRadius: 999,
           backgroundColor: withOpacity(Theme.colors.primary, 0.14),
@@ -1033,7 +771,7 @@ const useStyles = (isLargeScreen: boolean) => {
         collectionBadgeText: {
           fontSize: 9,
           fontWeight: "800",
-          letterSpacing: 0.8,
+          letterSpacing: 0.7,
           color: Theme.colors.primary,
         },
 
