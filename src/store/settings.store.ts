@@ -26,6 +26,7 @@ interface SettingsState {
   equalizerPreset: EqPreset;
   equalizerBands: number[];
   reverbPercent: number;
+  smoothPercent: number;
 
   setSoundQuality: (quality: SoundQuality) => void;
   setDownloadSongQuality: (quality: SoundQuality) => void;
@@ -38,6 +39,7 @@ interface SettingsState {
   setEqualizerPreset: (preset: EqPreset) => void;
   setEqualizerBand: (index: number, value: number) => void;
   setReverbPercent: (percent: number) => void;
+  setSmoothPercent: (percent: number) => void;
 
   toggleLike: (songId: string) => void;
   isLiked: (songId: string) => boolean;
@@ -56,7 +58,8 @@ export const useSettingsStore = create<SettingsState>()(
       equalizerEnabled: false,
       equalizerPreset: "flat",
       equalizerBands: [0, 0, 0, 0, 0],
-      reverbPercent: 0,
+      reverbPercent: 20,
+      smoothPercent: 0,
 
       setSoundQuality: (soundQuality) => set({ soundQuality }),
 
@@ -103,6 +106,11 @@ export const useSettingsStore = create<SettingsState>()(
           reverbPercent: Math.max(0, Math.min(100, Math.round(percent))),
         }),
 
+      setSmoothPercent: (percent) =>
+        set({
+          smoothPercent: Math.max(0, Math.min(100, Math.round(percent))),
+        }),
+
       toggleLike: (songId) =>
         set((state) => ({
           likedSongIds: state.likedSongIds.includes(songId)
@@ -127,6 +135,7 @@ export const useSettingsStore = create<SettingsState>()(
         equalizerPreset: state.equalizerPreset,
         equalizerBands: state.equalizerBands,
         reverbPercent: state.reverbPercent,
+        smoothPercent: state.smoothPercent,
       }),
     },
   ),

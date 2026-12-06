@@ -4,6 +4,7 @@ import { usePlayerProgressStore } from "@/store/player.progress.store";
 import { usePlayerStore } from "@/store/player.store";
 import { useSettingsStore } from "@/store/settings.store";
 import { AudioEffects } from "../../../modules/audio-effects";
+import { computeEffectiveEqualizer } from "./audioEffects.utils";
 
 let initialization: Promise<void> | null = null;
 let listenersRegistered = false;
@@ -81,10 +82,12 @@ function syncFromNative() {
 
 function applySavedAudioEffects() {
   const settings = useSettingsStore.getState();
-  void AudioEffects.setEqualizer(
+  const effectiveEq = computeEffectiveEqualizer(
     settings.equalizerEnabled,
     settings.equalizerBands,
+    settings.smoothPercent,
   );
+  void AudioEffects.setEqualizer(effectiveEq.enabled, effectiveEq.bands);
   void AudioEffects.setReverb(settings.reverbPercent);
 }
 

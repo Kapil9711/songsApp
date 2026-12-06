@@ -1,8 +1,9 @@
+import { computeEffectiveEqualizer } from "@/components/player/audioEffects.utils";
 import { withOpacity } from "@/screens/auth";
 import { EqPreset, useSettingsStore } from "@/store/settings.store";
 import { useTheme } from "@/themes/theme.context";
 import Slider from "@react-native-community/slider";
-import { Sliders, Waves } from "lucide-react-native";
+import { Sliders, Sparkles, Waves } from "lucide-react-native";
 import { memo, useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { moderateScale } from "react-native-fluid-styles";
@@ -19,7 +20,8 @@ const EQ_PRESETS: { id: EqPreset; label: string }[] = [
 
 const EQ_BAND_LABELS = ["60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz"];
 
-const REVERB_QUICK_STEPS = [0, 10, 25, 50, 75, 100];
+const REVERB_QUICK_STEPS = [0, 10, 20, 35, 50, 75, 100];
+const SMOOTH_QUICK_STEPS = [0, 20, 40, 60, 80, 100];
 
 const DrawerAudioEffects = () => {
   const { Theme } = useTheme();
@@ -29,6 +31,7 @@ const DrawerAudioEffects = () => {
   const equalizerPreset = useSettingsStore((state) => state.equalizerPreset);
   const equalizerBands = useSettingsStore((state) => state.equalizerBands);
   const reverbPercent = useSettingsStore((state) => state.reverbPercent);
+  const smoothPercent = useSettingsStore((state) => state.smoothPercent);
 
   const setEqualizerEnabled = useSettingsStore(
     (state) => state.setEqualizerEnabled,
@@ -38,12 +41,18 @@ const DrawerAudioEffects = () => {
   );
   const setEqualizerBand = useSettingsStore((state) => state.setEqualizerBand);
   const setReverbPercent = useSettingsStore((state) => state.setReverbPercent);
+  const setSmoothPercent = useSettingsStore((state) => state.setSmoothPercent);
 
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   useEffect(() => {
-    void AudioEffects.setEqualizer(equalizerEnabled, equalizerBands);
-  }, [equalizerEnabled, equalizerBands]);
+    const effectiveEq = computeEffectiveEqualizer(
+      equalizerEnabled,
+      equalizerBands,
+      smoothPercent,
+    );
+    void AudioEffects.setEqualizer(effectiveEq.enabled, effectiveEq.bands);
+  }, [equalizerEnabled, equalizerBands, smoothPercent]);
 
   useEffect(() => {
     void AudioEffects.setReverb(reverbPercent);
@@ -172,6 +181,64 @@ const DrawerAudioEffects = () => {
               <Pressable
                 key={pct}
                 onPress={() => setReverbPercent(pct)}
+                style={({ pressed }) => [
+                  styles.reverbChip,
+                  active && styles.reverbChipActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.reverbChipText,
+                    active && styles.reverbChipTextActive,
+                  ]}
+                >
+                  {pct === 0 ? "Off" : `${pct}%`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Smooth (De-Harsh) Card */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={styles.titleRow}>
+            <Sparkles size={moderateScale(14)} color={colors.primary} />
+            <Text style={styles.cardTitle}>Smooth</Text>
+          </View>
+
+          <View style={styles.percentBadge}>
+            <Text style={styles.percentBadgeText}>
+              {smoothPercent === 0 ? "OFF" : `${smoothPercent}%`}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.smoothSubtitle}>
+          Softens harsh highs &amp; vocal sibilance
+        </Text>
+
+        <Slider
+          style={styles.reverbSlider}
+          minimumValue={0}
+          maximumValue={100}
+          step={5}
+          value={smoothPercent}
+          onValueChange={setSmoothPercent}
+          minimumTrackTintColor={colors.primary}
+          maximumTrackTintColor={withOpacity(colors.text, 0.18)}
+          thumbTintColor={colors.primary}
+        />
+
+        <View style={styles.reverbChips}>
+          {SMOOTH_QUICK_STEPS.map((pct) => {
+            const active = smoothPercent === pct;
+            return (
+              <Pressable
+                key={pct}
+                onPress={() => setSmoothPercent(pct)}
                 style={({ pressed }) => [
                   styles.reverbChip,
                   active && styles.reverbChipActive,
@@ -366,6 +433,12 @@ const createStyles = (colors: any) =>
     reverbChipTextActive: {
       color: colors.background,
       fontWeight: "700",
+    },
+
+    smoothSubtitle: {
+      fontSize: moderateScale(10),
+      color: withOpacity(colors.text, 0.58),
+      marginTop: moderateScale(4),
     },
 
     pressed: {
