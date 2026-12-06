@@ -43,7 +43,7 @@ export const getTrendingSongs = async () => {
 
 export const getPlaylists = async (query: string) => {
   const { data } = await jioApi.get(endpoints.jioApi.playlist, {
-    params: { query, limmit: 50 },
+    params: { query, limit: 50 },
   });
 
   const hindi: any = [];

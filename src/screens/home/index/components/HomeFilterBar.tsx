@@ -24,6 +24,14 @@ export interface HomeCategoryOption {
 export const HOME_CATEGORIES: HomeCategoryOption[] = [
   { id: "all", label: "All" },
   {
+    id: "artist-favorites",
+    label: "Artist Picks",
+    query: "favourites",
+    title: "Artist Favorites",
+    subTitle: "Playlists curated by singers & music directors",
+    variant: "featured",
+  },
+  {
     id: "chart",
     label: "Chartbusters",
     query: "chart",
