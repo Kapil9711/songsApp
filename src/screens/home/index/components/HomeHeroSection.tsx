@@ -342,13 +342,13 @@ const useStyles = (isLargeScreen: boolean) => {
         },
 
         spotlightCard: {
-          flex: isLargeScreen ? 1 : undefined,
-          borderRadius: 24,
-          padding: isLargeScreen ? 22 : 18,
+          flex: isLargeScreen ? 0.85 : undefined,
+          borderRadius: 18,
+          padding: 14,
           borderWidth: 1,
           borderColor: withOpacity(Theme.colors.primary, 0.24),
           justifyContent: "space-between",
-          gap: 16,
+          gap: 10,
         },
 
         spotlightHeader: {
@@ -380,26 +380,26 @@ const useStyles = (isLargeScreen: boolean) => {
         },
 
         spotlightArt: {
-          width: isLargeScreen ? 112 : 88,
-          height: isLargeScreen ? 112 : 88,
-          borderRadius: 18,
+          width: 62,
+          height: 62,
+          borderRadius: 14,
         },
 
         spotlightArtPlaceholder: {
-          width: isLargeScreen ? 112 : 88,
-          height: isLargeScreen ? 112 : 88,
-          borderRadius: 18,
+          width: 62,
+          height: 62,
+          borderRadius: 14,
           backgroundColor: withOpacity(Theme.colors.text, 0.08),
         },
 
         spotlightInfo: {
           flex: 1,
-          gap: 6,
+          gap: 4,
           alignItems: "flex-start",
         },
 
         spotlightTitle: {
-          fontSize: isLargeScreen ? 20 : 17,
+          fontSize: 16,
           fontWeight: "800",
           color: Theme.colors.text,
           letterSpacing: -0.3,

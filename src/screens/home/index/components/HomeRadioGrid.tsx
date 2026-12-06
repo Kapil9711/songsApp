@@ -213,156 +213,73 @@ const LocalRadioShowcase = ({
   );
 
   if (featuredOnly) {
-    const spotlight =
-      radioStations.find((s) => s.id === activeStationId) ?? radioStations[0];
-    const otherStations = radioStations.filter((s) => s.id !== spotlight?.id);
-    const spotlightCount = spotlight
-      ? (filteredStationsMap[spotlight.id]?.length ?? 0)
-      : 0;
-    const isSpotlightActive =
-      Boolean(spotlight) && activeStationId === spotlight?.id;
-    const SpotlightIcon = spotlight ? getStationIcon(spotlight.id) : Radio;
-
     return (
       <View style={styles.homeFeaturedWrapper}>
-        <LinearGradient
-          colors={[
-            withOpacity(Theme.colors.primary, 0.18),
-            withOpacity(Theme.colors.text, 0.03),
-          ]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.homeStageCard}
-        >
-          <View style={styles.sectionHeader}>
-            <View style={styles.stageTitleRow}>
-              <View style={styles.stageBadge}>
-                <Radio size={13} color={Theme.colors.primary} />
-                <Text style={styles.stageBadgeText}>RIFFLY RADIO</Text>
-              </View>
-              <Text style={styles.stageHeading}>Instant Mood Mixes</Text>
-            </View>
-
-            {onOpenRadioTab ? (
-              <Pressable
-                onPress={onOpenRadioTab}
-                hitSlop={8}
-                style={({ pressed }) => [
-                  styles.seeAllPill,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={styles.seeAllText}>All stations</Text>
-                <ChevronRight size={14} color={Theme.colors.primary} />
-              </Pressable>
-            ) : null}
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleRow}>
+            <Radio size={14} color={Theme.colors.primary} />
+            <Text style={styles.sectionTitle}>INSTANT MOOD RADIO</Text>
           </View>
 
-          <View style={styles.stageBento}>
-            {spotlight ? (
+          {onOpenRadioTab ? (
+            <Pressable
+              onPress={onOpenRadioTab}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.seeAllPill,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.seeAllText}>All stations</Text>
+              <ChevronRight size={14} color={Theme.colors.primary} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View style={styles.stageTilesGrid}>
+          {radioStations.map((station) => {
+            const Icon = getStationIcon(station.id);
+            const count = filteredStationsMap[station.id]?.length ?? 0;
+            const isActive = activeStationId === station.id;
+
+            return (
               <Pressable
-                onPress={() => handlePlayStation(spotlight)}
+                key={station.id}
+                onPress={() => handlePlayStation(station)}
                 style={({ pressed }) => [
-                  styles.stageSpotlight,
-                  isSpotlightActive && styles.cardActive,
+                  styles.stageMiniTile,
+                  isActive && styles.cardActive,
+                  count === 0 && styles.cardMuted,
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={styles.stageSpotTop}>
-                  <View style={styles.stageSpotArtWrap}>
-                    <Image
-                      source={moodRadioCover}
-                      style={styles.cardArt}
-                      resizeMode="cover"
-                    />
-                    <View
-                      style={[
-                        styles.iconOverlay,
-                        isSpotlightActive && styles.iconOverlayActive,
-                      ]}
-                    >
-                      <SpotlightIcon
-                        size={14}
-                        color={
-                          isSpotlightActive
-                            ? Theme.colors.background
-                            : Theme.colors.primary
-                        }
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.stageSpotCopy}>
-                    <View style={styles.onAirPill}>
-                      <Volume2 size={10} color={Theme.colors.background} />
-                      <Text style={styles.onAirText}>
-                        {isSpotlightActive ? "ON AIR" : "TOP VIBE"}
-                      </Text>
-                    </View>
-                    <Text numberOfLines={1} style={styles.stageSpotTitle}>
-                      {spotlight.title ?? spotlight.label} Radio
-                    </Text>
-                    <Text numberOfLines={1} style={styles.countText}>
-                      {spotlightCount.toLocaleString()} songs ready
-                    </Text>
-                  </View>
+                <View
+                  style={[
+                    styles.stageMiniIcon,
+                    isActive && styles.iconOverlayActive,
+                  ]}
+                >
+                  <Icon
+                    size={15}
+                    color={
+                      isActive
+                        ? Theme.colors.background
+                        : Theme.colors.primary
+                    }
+                  />
                 </View>
-
-                <View style={styles.stagePlayBtn}>
-                  <Shuffle size={14} color={Theme.colors.background} />
-                  <Text style={styles.stagePlayText}>
-                    {isSpotlightActive ? "Reshuffle Mix" : "Shuffle & Play"}
+                <View style={styles.stageMiniCopy}>
+                  <Text numberOfLines={1} style={styles.stageMiniTitle}>
+                    {station.title ?? station.label}
+                  </Text>
+                  <Text numberOfLines={1} style={styles.stageMiniCount}>
+                    {isActive ? "ON AIR" : `${count.toLocaleString()} songs`}
                   </Text>
                 </View>
               </Pressable>
-            ) : null}
-
-            <View style={styles.stageTilesGrid}>
-              {otherStations.map((station) => {
-                const Icon = getStationIcon(station.id);
-                const count = filteredStationsMap[station.id]?.length ?? 0;
-                const isActive = activeStationId === station.id;
-
-                return (
-                  <Pressable
-                    key={station.id}
-                    onPress={() => handlePlayStation(station)}
-                    style={({ pressed }) => [
-                      styles.stageMiniTile,
-                      isActive && styles.cardActive,
-                      count === 0 && styles.cardMuted,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.stageMiniIcon,
-                        isActive && styles.iconOverlayActive,
-                      ]}
-                    >
-                      <Icon
-                        size={15}
-                        color={
-                          isActive
-                            ? Theme.colors.background
-                            : Theme.colors.primary
-                        }
-                      />
-                    </View>
-                    <View style={styles.stageMiniCopy}>
-                      <Text numberOfLines={1} style={styles.stageMiniTitle}>
-                        {station.title ?? station.label}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.stageMiniCount}>
-                        {count.toLocaleString()} songs
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </LinearGradient>
+            );
+          })}
+        </View>
       </View>
     );
   }
@@ -645,6 +562,7 @@ const useStyles = (isLargeScreen: boolean, cols: number) => {
         homeFeaturedWrapper: {
           paddingHorizontal: 0,
           paddingTop: 0,
+          gap: 10,
         },
 
         homeStageCard: {
@@ -758,20 +676,19 @@ const useStyles = (isLargeScreen: boolean, cols: number) => {
         },
 
         stageTilesGrid: {
-          flex: isLargeScreen ? 1.3 : undefined,
           flexDirection: "row",
           flexWrap: "wrap",
           gap: 8,
         },
 
         stageMiniTile: {
-          width: "48.6%",
+          width: isLargeScreen ? "32.3%" : "48.6%",
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
-          padding: 10,
+          gap: 9,
+          padding: 9,
           borderRadius: 14,
-          backgroundColor: withOpacity(Theme.colors.background, 0.58),
+          backgroundColor: withOpacity(Theme.colors.text, 0.04),
           borderWidth: 1,
           borderColor: withOpacity(Theme.colors.text, 0.08),
         },

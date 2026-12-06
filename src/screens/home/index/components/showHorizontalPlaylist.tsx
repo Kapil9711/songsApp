@@ -46,13 +46,13 @@ const getInitialLimit = (
 ) => {
   switch (variant) {
     case "featured":
-      return isLargeScreen ? 4 : 3;
+      return isLargeScreen ? 6 : 4;
     case "grid":
       return isLargeScreen ? 6 : 4;
     case "poster":
       return isLargeScreen ? 4 : 4;
     case "vinyl":
-      return isLargeScreen ? 5 : 3;
+      return isLargeScreen ? 6 : 4;
   }
 };
 
@@ -371,76 +371,76 @@ const useStyles = (isLargeScreen: boolean) => {
           color: Theme.colors.primary,
         },
 
-        // Featured Editorial Grid (1-col mobile, 2-col large)
+        // Featured Editorial Grid (compact small cards)
         featuredGrid: {
           paddingHorizontal: isLargeScreen ? 28 : 16,
           flexDirection: "row",
           flexWrap: "wrap",
-          gap: 12,
+          gap: 8,
         },
 
         featuredCard: {
-          width: isLargeScreen ? "49.2%" : "100%",
-          borderRadius: 20,
+          width: isLargeScreen ? "32.4%" : "48.6%",
+          borderRadius: 14,
           overflow: "hidden",
           borderWidth: 1,
-          borderColor: withOpacity(Theme.colors.primary, 0.22),
+          borderColor: withOpacity(Theme.colors.primary, 0.2),
         },
 
         featuredGradient: {
           flexDirection: "row",
           alignItems: "center",
-          padding: 12,
-          gap: 12,
+          padding: 8,
+          gap: 9,
         },
 
         featuredImage: {
-          width: 74,
-          height: 74,
-          borderRadius: 14,
+          width: 46,
+          height: 46,
+          borderRadius: 10,
         },
 
         featuredImagePlaceholder: {
-          width: 74,
-          height: 74,
-          borderRadius: 14,
+          width: 46,
+          height: 46,
+          borderRadius: 10,
           backgroundColor: withOpacity(Theme.colors.text, 0.08),
         },
 
         featuredInfo: {
           flex: 1,
-          gap: 4,
+          gap: 2,
         },
 
         featuredPill: {
           alignSelf: "flex-start",
-          paddingHorizontal: 8,
-          paddingVertical: 2,
+          paddingHorizontal: 6,
+          paddingVertical: 1,
           borderRadius: 999,
           backgroundColor: withOpacity(Theme.colors.primary, 0.16),
         },
 
         featuredPillText: {
-          fontSize: 9,
+          fontSize: 8,
           fontWeight: "800",
-          letterSpacing: 1,
+          letterSpacing: 0.8,
           color: Theme.colors.primary,
         },
 
         featuredTitle: {
-          fontSize: 15,
+          fontSize: 13,
           fontWeight: "700",
           color: Theme.colors.text,
         },
 
         featuredSub: {
-          fontSize: 12,
+          fontSize: 11,
           color: withOpacity(Theme.colors.text, 0.65),
         },
 
         playCircle: {
-          width: 34,
-          height: 34,
+          width: 26,
+          height: 26,
           borderRadius: 999,
           backgroundColor: Theme.colors.primary,
           alignItems: "center",
@@ -496,18 +496,18 @@ const useStyles = (isLargeScreen: boolean) => {
           color: withOpacity(Theme.colors.text, 0.6),
         },
 
-        // Poster Grid (2-col mobile, 4-col large)
+        // Compact Poster Cards
         posterGrid: {
           paddingHorizontal: isLargeScreen ? 28 : 16,
           flexDirection: "row",
           flexWrap: "wrap",
-          gap: 12,
+          gap: 8,
         },
 
         posterCard: {
-          width: isLargeScreen ? "23.8%" : "48.2%",
-          aspectRatio: 0.82,
-          borderRadius: 20,
+          width: isLargeScreen ? "24.1%" : "48.6%",
+          height: 108,
+          borderRadius: 14,
           overflow: "hidden",
           borderWidth: 1,
           borderColor: withOpacity(Theme.colors.text, 0.1),
@@ -547,25 +547,25 @@ const useStyles = (isLargeScreen: boolean) => {
           color: "rgba(255,255,255,0.75)",
         },
 
-        // Vinyl Grid (3-col mobile, 5-col large)
+        // Compact Vinyl Grid
         vinylGrid: {
           paddingHorizontal: isLargeScreen ? 28 : 16,
           flexDirection: "row",
           flexWrap: "wrap",
-          gap: 12,
+          gap: 8,
         },
 
         vinylCard: {
-          width: isLargeScreen ? "18.8%" : "30.8%",
+          width: isLargeScreen ? "15.8%" : "23.3%",
           alignItems: "center",
-          gap: 6,
+          gap: 5,
         },
 
         vinylRing: {
-          width: "100%",
-          aspectRatio: 1,
+          width: 68,
+          height: 68,
           borderRadius: 999,
-          padding: 4,
+          padding: 3,
           borderWidth: 1.5,
           borderColor: withOpacity(Theme.colors.primary, 0.35),
           backgroundColor: withOpacity(Theme.colors.text, 0.04),
