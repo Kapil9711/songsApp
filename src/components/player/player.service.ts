@@ -2,6 +2,8 @@ import TrackPlayer, { Event, RepeatMode, type MediaItem } from "@rntp/player";
 
 import { usePlayerProgressStore } from "@/store/player.progress.store";
 import { usePlayerStore } from "@/store/player.store";
+import { useSettingsStore } from "@/store/settings.store";
+import { AudioEffects } from "../../../modules/audio-effects";
 
 let initialization: Promise<void> | null = null;
 let listenersRegistered = false;
@@ -321,6 +323,14 @@ export const PlayerService = {
       const intendedTrack = items[index];
       usePlayerStore.getState().setActiveTrack(intendedTrack, index);
       usePlayerProgressStore.getState().reset();
+
+      // Set the intended track before changing the native queue.
+      const settings = useSettingsStore.getState();
+      void AudioEffects.setEqualizer(
+        settings.equalizerEnabled,
+        settings.equalizerBands,
+      );
+      void AudioEffects.setReverb(settings.reverbPercent);
 
       // Set the native queue once, at the requested index.
       TrackPlayer.setMediaItems(items, index);

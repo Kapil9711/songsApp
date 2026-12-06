@@ -19,8 +19,10 @@ import {
   Moon,
   Music2,
   Palette,
+  Sliders,
   Sun,
 } from "lucide-react-native";
+import { MemoizedDrawerAudioEffects } from "./components/drawerAudioEffects";
 import { useMemo, useState } from "react";
 import {
   Alert,
@@ -106,6 +108,7 @@ export default function CustomDrawer() {
 
   const [appearanceExpanded, setAppearanceExpanded] = useState(true);
   const [musicExpanded, setMusicExpanded] = useState(true);
+  const [audioEffectsExpanded, setAudioEffectsExpanded] = useState(false);
 
   const colors = Theme.colors;
 
@@ -602,6 +605,39 @@ export default function CustomDrawer() {
                       ? `Only ${selectedLanguageLabels.join(", ")} songs will be shown.`
                       : `${selectedLanguageLabels.join(", ")} songs will be excluded.`}
                 </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Audio Effects (Equalizer & Reverb) */}
+          <View style={styles.section}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: audioEffectsExpanded }}
+              onPress={() => setAudioEffectsExpanded((prev) => !prev)}
+              style={styles.sectionHeader}
+            >
+              <View style={styles.sectionTitleRow}>
+                <Sliders size={moderateScale(18)} color={colors.primary} />
+                <Text style={[Theme.styles.H5, { color: colors.text }]}>
+                  Equalizer & Reverb
+                </Text>
+              </View>
+
+              <ChevronDown
+                size={moderateScale(18)}
+                color={colors.neutral400}
+                style={{
+                  transform: [
+                    { rotate: audioEffectsExpanded ? "180deg" : "0deg" },
+                  ],
+                }}
+              />
+            </Pressable>
+
+            {audioEffectsExpanded && (
+              <View style={styles.sectionContent}>
+                <MemoizedDrawerAudioEffects />
               </View>
             )}
           </View>
