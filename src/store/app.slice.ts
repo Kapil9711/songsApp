@@ -1,4 +1,4 @@
-import { DEFAULT_THEME } from "@/constants";
+import { DEFAULT_COLOR_SCHEME, DEFAULT_THEME } from "@/constants";
 import { produce } from "immer";
 import { StateCreator } from "zustand";
 import { StoreState } from "./store";
@@ -43,7 +43,7 @@ export const appSlice: StateCreator<StoreState, [], [], AppState> = (set) => ({
 
     system: {
       theme: DEFAULT_THEME,
-      colorScheme: null,
+      colorScheme: DEFAULT_COLOR_SCHEME,
     },
 
     setTheme: (theme) =>

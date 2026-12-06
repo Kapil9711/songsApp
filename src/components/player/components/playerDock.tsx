@@ -19,6 +19,7 @@ import {
   ChevronDown,
   Headphones,
   ListMusic,
+  MicVocal,
   Pause,
   Play,
   Radio,
@@ -47,6 +48,12 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { PlayerService } from "../player.service";
+import { LyricsPanel } from "../lyrics/LyricsPanel";
+import {
+  fetchTrackLyrics,
+  type LyricsResult,
+  type LyricsStatus,
+} from "../lyrics/lyrics.service";
 
 const PLAYER_LARGE_BREAKPOINT = 768;
 
@@ -101,6 +108,11 @@ export default function PlayerDock({
   const [seeking, setSeeking] = useState(false);
   const [seekValue, setSeekValue] = useState(0);
   const [queueVisible, setQueueVisible] = useState(false);
+  const [lyricsVisible, setLyricsVisible] = useState(false);
+  const [lyricsStatus, setLyricsStatus] = useState<LyricsStatus>("idle");
+  const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
+  const [lyricsRetryNonce, setLyricsRetryNonce] = useState(0);
+  const lastLyricsRetryNonceRef = useRef(0);
 
   const slideAnim = useRef(new Animated.Value(0)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -128,6 +140,65 @@ export default function PlayerDock({
       setSeekValue(position);
     }
   }, [position, seeking]);
+
+  const lyricsTrackTitle =
+    (activeTrack as SongItem | null)?.title ??
+    (activeTrack as SongItem | null)?.name ??
+    "";
+  const lyricsTrackArtist = (activeTrack as SongItem | null)?.artist ?? "";
+  const lyricsTrackAlbum = (activeTrack as SongItem | null)?.album ?? "";
+  const lyricsTrackDuration =
+    duration > 0
+      ? duration
+      : Number((activeTrack as SongItem | null)?.duration) || undefined;
+
+  useEffect(() => {
+    if (!activeTrack || isLiveRadio || !lyricsTrackTitle) {
+      setLyricsStatus("idle");
+      setLyricsResult(null);
+      return;
+    }
+
+    const isManualRetry = lyricsRetryNonce !== lastLyricsRetryNonceRef.current;
+    lastLyricsRetryNonceRef.current = lyricsRetryNonce;
+
+    const controller = new AbortController();
+    setLyricsStatus("loading");
+
+    fetchTrackLyrics(
+      {
+        title: lyricsTrackTitle,
+        artist: lyricsTrackArtist,
+        album: lyricsTrackAlbum,
+        durationSeconds: lyricsTrackDuration,
+      },
+      {
+        signal: controller.signal,
+        skipCache: isManualRetry,
+      },
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setLyricsResult(res);
+        setLyricsStatus(res.status);
+      })
+      .catch((error: any) => {
+        if (error?.name === "AbortError" || controller.signal.aborted) return;
+        setLyricsStatus("error");
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    activeTrack,
+    activeMediaId,
+    isLiveRadio,
+    lyricsTrackTitle,
+    lyricsTrackArtist,
+    lyricsTrackAlbum,
+    lyricsRetryNonce,
+  ]);
 
   const openPlayer = useCallback(() => {
     setExpanded(true);
@@ -488,27 +559,63 @@ export default function PlayerDock({
                 </View>
 
                 {!isLargeScreen ? (
-                  <Pressable
-                    onPress={() => setQueueVisible((visible) => !visible)}
-                    style={({ pressed }) => [
-                      styles.topIconPill,
-                      queueVisible && styles.topIconPillActive,
-                      pressed && styles.pressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      queueVisible ? "Hide queue" : "Show queue"
-                    }
-                  >
-                    <ListMusic
-                      size={18}
-                      color={
-                        queueVisible
-                          ? Theme.colors.background
-                          : Theme.colors.text
+                  <View style={styles.topRightActions}>
+                    <Pressable
+                      onPress={() => {
+                        setLyricsVisible((visible) => {
+                          const next = !visible;
+                          if (next) setQueueVisible(false);
+                          return next;
+                        });
+                      }}
+                      style={({ pressed }) => [
+                        styles.topIconPill,
+                        lyricsVisible && styles.topIconPillActive,
+                        pressed && styles.pressed,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        lyricsVisible ? "Hide lyrics" : "Show lyrics"
                       }
-                    />
-                  </Pressable>
+                    >
+                      <MicVocal
+                        size={18}
+                        color={
+                          lyricsVisible
+                            ? Theme.colors.background
+                            : Theme.colors.text
+                        }
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => {
+                        setQueueVisible((visible) => {
+                          const next = !visible;
+                          if (next) setLyricsVisible(false);
+                          return next;
+                        });
+                      }}
+                      style={({ pressed }) => [
+                        styles.topIconPill,
+                        queueVisible && styles.topIconPillActive,
+                        pressed && styles.pressed,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        queueVisible ? "Hide queue" : "Show queue"
+                      }
+                    >
+                      <ListMusic
+                        size={18}
+                        color={
+                          queueVisible
+                            ? Theme.colors.background
+                            : Theme.colors.text
+                        }
+                      />
+                    </Pressable>
+                  </View>
                 ) : (
                   <View style={styles.topSpacer} />
                 )}
@@ -517,7 +624,7 @@ export default function PlayerDock({
               {/* Main Workspace */}
               <View style={styles.workspace}>
                 {/* Left / Main Glass Studio Card */}
-                {isLargeScreen || !queueVisible ? (
+                {isLargeScreen || (!queueVisible && !lyricsVisible) ? (
                   <ScrollView
                     style={styles.playerScroll}
                     contentContainerStyle={styles.playerColumn}
@@ -727,31 +834,136 @@ export default function PlayerDock({
                     {!isLargeScreen ? (
                       <View style={styles.mobileBottomRow}>
                         <PlayedBy />
-                        <Pressable
-                          onPress={() => setQueueVisible(true)}
-                          style={({ pressed }) => [
-                            styles.upNextPillBtn,
-                            pressed && styles.pressed,
-                          ]}
-                        >
-                          <ListMusic size={15} color={Theme.colors.primary} />
-                          <Text style={styles.upNextPillText}>
-                            {isLiveRadio
-                              ? "Live Info"
-                              : `Up Next (${upcomingCount})`}
-                          </Text>
-                        </Pressable>
+                        <View style={styles.mobilePillActions}>
+                          <Pressable
+                            onPress={() => {
+                              setQueueVisible(false);
+                              setLyricsVisible(true);
+                            }}
+                            style={({ pressed }) => [
+                              styles.upNextPillBtn,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <MicVocal size={15} color={Theme.colors.primary} />
+                            <Text style={styles.upNextPillText}>Lyrics</Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => {
+                              setLyricsVisible(false);
+                              setQueueVisible(true);
+                            }}
+                            style={({ pressed }) => [
+                              styles.upNextPillBtn,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <ListMusic size={15} color={Theme.colors.primary} />
+                            <Text style={styles.upNextPillText}>
+                              {isLiveRadio
+                                ? "Live Info"
+                                : `Up Next (${upcomingCount})`}
+                            </Text>
+                          </Pressable>
+                        </View>
                       </View>
                     ) : null}
                   </ScrollView>
                 ) : null}
 
-                {/* Right Column (Large Screen: PlayedBy + Up Next) or Mobile Queue View */}
+                {/* Mobile Lyrics Full-height View */}
+                {!isLargeScreen && lyricsVisible ? (
+                  <View style={styles.rightColumn}>
+                    <LyricsPanel
+                      status={lyricsStatus}
+                      result={lyricsResult}
+                      positionSeconds={currentPosition}
+                      isLiveRadio={isLiveRadio}
+                      trackTitle={track.title ?? track.name}
+                      trackArtist={track.artist}
+                      onSeekLine={(timeSeconds) => {
+                        void seek(timeSeconds);
+                      }}
+                      onRetry={() => setLyricsRetryNonce((n) => n + 1)}
+                    />
+                  </View>
+                ) : null}
+
+                {/* Right Column (Large Screen: PlayedBy + Up Next / Lyrics) or Mobile Queue View */}
                 {isLargeScreen || queueVisible ? (
                   <View style={styles.rightColumn}>
                     {isLargeScreen ? <PlayedBy /> : null}
 
-                    <View style={styles.queueCard}>
+                    {isLargeScreen ? (
+                      <View style={styles.rightTabRow}>
+                        <Pressable
+                          onPress={() => setLyricsVisible(false)}
+                          style={[
+                            styles.rightTabBtn,
+                            !lyricsVisible && styles.rightTabBtnActive,
+                          ]}
+                        >
+                          <ListMusic
+                            size={14}
+                            color={
+                              !lyricsVisible
+                                ? Theme.colors.background
+                                : Theme.colors.text
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.rightTabText,
+                              !lyricsVisible && styles.rightTabTextActive,
+                            ]}
+                          >
+                            Up Next ({upcomingCount})
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => setLyricsVisible(true)}
+                          style={[
+                            styles.rightTabBtn,
+                            lyricsVisible && styles.rightTabBtnActive,
+                          ]}
+                        >
+                          <MicVocal
+                            size={14}
+                            color={
+                              lyricsVisible
+                                ? Theme.colors.background
+                                : Theme.colors.text
+                            }
+                          />
+                          <Text
+                            style={[
+                              styles.rightTabText,
+                              lyricsVisible && styles.rightTabTextActive,
+                            ]}
+                          >
+                            Lyrics
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+
+                    {isLargeScreen && lyricsVisible ? (
+                      <LyricsPanel
+                        status={lyricsStatus}
+                        result={lyricsResult}
+                        positionSeconds={currentPosition}
+                        isLiveRadio={isLiveRadio}
+                        trackTitle={track.title ?? track.name}
+                        trackArtist={track.artist}
+                        onSeekLine={(timeSeconds) => {
+                          void seek(timeSeconds);
+                        }}
+                        onRetry={() => setLyricsRetryNonce((n) => n + 1)}
+                      />
+                    ) : (
+                      <View style={styles.queueCard}>
                       <View style={styles.queueHeader}>
                         <View>
                           <Text style={styles.queueTitle}>Up Next</Text>
@@ -790,6 +1002,7 @@ export default function PlayerDock({
                         }
                       />
                     </View>
+                    )}
                   </View>
                 ) : null}
               </View>
@@ -913,6 +1126,12 @@ const useStyles = (
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
+        },
+
+        topRightActions: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
         },
 
         topIconPill: {
@@ -1156,6 +1375,49 @@ const useStyles = (
           fontSize: 12,
           fontWeight: "700",
           color: Theme.colors.primary,
+        },
+
+        mobilePillActions: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+          flexWrap: "wrap",
+        },
+
+        rightTabRow: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          padding: 4,
+          borderRadius: 16,
+          backgroundColor: withOpacity(Theme.colors.text, 0.05),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.1),
+        },
+
+        rightTabBtn: {
+          flex: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          paddingVertical: 8,
+          borderRadius: 12,
+        },
+
+        rightTabBtnActive: {
+          backgroundColor: Theme.colors.primary,
+        },
+
+        rightTabText: {
+          fontSize: 12,
+          fontWeight: "700",
+          color: Theme.colors.text,
+        },
+
+        rightTabTextActive: {
+          color: Theme.colors.background,
         },
 
         rightColumn: {
