@@ -53,20 +53,21 @@ const VIVIDH_BHARATI_FALLBACK: LiveStation = {
   epg_id: "1",
 };
 
-// Vividh Bharati (National), Kanpur, Najibabad, and Gorakhpur pinned on top.
+// Vividh Bharati (National), Kanpur, Lucknow, Najibabad, and Gorakhpur pinned on top.
 const PRIORITY_NAMES = [
   "vividh bharati",
   "fm rainbow kanpur",
+  "fm rainbow lucknow",
   "akashvani najibabad",
   "akashvani gorakhpur",
   "akashvani kanpur",
-  "fm rainbow lucknow",
   "akashvani lucknow",
   "akashvani dehradun",
 ];
 
 const QUICK_TUNE_CITIES = [
   { label: "Kanpur", match: "fm rainbow kanpur" },
+  { label: "Lucknow", match: "fm rainbow lucknow" },
   { label: "Najibabad", match: "najibabad" },
   { label: "Gorakhpur", match: "gorakhpur" },
 ];
@@ -450,6 +451,7 @@ const LiveRadioSection = () => {
             const useHeritageArt =
               station.name.toLowerCase().includes("vividh bharati") ||
               station.name.toLowerCase().includes("kanpur") ||
+              station.name.toLowerCase().includes("lucknow") ||
               station.name.toLowerCase().includes("najibabad") ||
               station.name.toLowerCase().includes("gorakhpur");
 

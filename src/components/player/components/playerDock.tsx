@@ -1,25 +1,6 @@
-import { Ionicons } from "@expo/vector-icons";
-import Slider from "@react-native-community/slider";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Animated,
-  FlatList,
-  Image,
-  Modal,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
-import { moderateScale } from "react-native-fluid-styles";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-
+import { heritageFmCover } from "@/assets";
 import { SongSmallCard } from "@/components/songs/songSmalCard";
+import { withOpacity } from "@/screens/auth";
 import { playerSyncService } from "@/screens/connections/player-sync.service";
 import { useGetUserByIdQuery } from "@/shared/api/api.queries";
 import { useAuthStore } from "@/store/auth.store";
@@ -31,7 +12,43 @@ import {
   convertPlayerSongToSocket,
   handleSongPlay,
 } from "@/utils/handleSongPlay";
+import { Ionicons } from "@expo/vector-icons";
+import Slider from "@react-native-community/slider";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  ChevronDown,
+  Headphones,
+  ListMusic,
+  Pause,
+  Play,
+  Radio,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+} from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Animated,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { moderateScale } from "react-native-fluid-styles";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { PlayerService } from "../player.service";
+
+const PLAYER_LARGE_BREAKPOINT = 768;
 
 type SongItem = {
   id?: string | number;
@@ -42,6 +59,7 @@ type SongItem = {
   image?: Array<{ url?: string }> | string;
   artworkUrl?: string;
   url?: string;
+  isLive?: boolean;
   [key: string]: any;
 };
 
@@ -51,30 +69,24 @@ type PlayerDockProps = {
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-
   const total = Math.floor(seconds);
-
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
 function getSongImage(song?: SongItem): string | undefined {
   if (!song) return undefined;
-
   if (typeof song.image === "string") {
     return song.image;
   }
-
-  return song.image?.[2]?.url ?? song.artworkUrl;
+  return song.image?.[2]?.url ?? song.image?.[0]?.url ?? song.artworkUrl;
 }
 
-function normalizeQueueSong(song: SongItem, index: number): SongItem {
-  return {
-    ...song,
-    id: song.id ?? song.mediaId ?? song.url ?? `queue-song-${index}`,
-    name: song.name ?? song.title ?? "Unknown track",
-    image:
-      song.image ?? (song.artworkUrl ? [{ url: song.artworkUrl }] : undefined),
-  };
+function isLiveMedia(song?: SongItem | null): boolean {
+  if (!song) return false;
+  return (
+    Boolean(song.isLive) ||
+    String(song.mediaId ?? song.id ?? "").startsWith("live-")
+  );
 }
 
 export default function PlayerDock({
@@ -83,11 +95,12 @@ export default function PlayerDock({
   const { Theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const isLargeScreen = windowWidth >= PLAYER_LARGE_BREAKPOINT;
 
   const [expanded, setExpanded] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [seekValue, setSeekValue] = useState(0);
-  const [queueVisible, setQueueVisible] = useState(true);
+  const [queueVisible, setQueueVisible] = useState(false);
 
   const slideAnim = useRef(new Animated.Value(0)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -108,255 +121,7 @@ export default function PlayerDock({
     return convertPlayerListToNormalSongList(source);
   }, [suppliedSongList, storedQueue]);
 
-  const styles = StyleSheet.create({
-    root: {
-      position: "relative",
-    },
-
-    miniCard: {
-      overflow: "hidden",
-      // marginHorizontal: moderateScale(8),
-      marginBottom: moderateScale(4),
-      // borderRadius: moderateScale(17),
-      backgroundColor: Theme.colors.background,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: Theme.colors.neutral300,
-    },
-
-    miniProgress: {
-      height: moderateScale(2),
-      width: "100%",
-    },
-
-    miniProgressFill: {
-      height: "100%",
-      backgroundColor: Theme.colors.primary,
-    },
-
-    miniRow: {
-      minHeight: moderateScale(64),
-      // paddingHorizontal: moderateScale(8),
-
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: moderateScale(14),
-      paddingVertical: moderateScale(7),
-      gap: moderateScale(8),
-    },
-
-    miniArtwork: {
-      width: moderateScale(45),
-      height: moderateScale(45),
-      borderRadius: moderateScale(9),
-      backgroundColor: Theme.colors.neutral200,
-    },
-
-    miniTrackInfo: {
-      flex: 1,
-      gap: moderateScale(3),
-    },
-
-    miniTitle: {
-      color: Theme.colors.text,
-      fontSize: moderateScale(12),
-      fontWeight: "700",
-    },
-
-    miniArtist: {
-      color: Theme.colors.neutral600,
-      fontSize: moderateScale(10),
-    },
-
-    miniButton: {
-      width: moderateScale(36),
-      height: moderateScale(42),
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    miniPlay: {
-      width: moderateScale(40),
-      height: moderateScale(40),
-      borderRadius: moderateScale(20),
-      backgroundColor: Theme.colors.primary,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    modal: {
-      flex: 1,
-      backgroundColor: Theme.colors.background,
-    },
-
-    screen: {
-      flex: 1,
-      paddingHorizontal: moderateScale(20),
-    },
-
-    topBar: {
-      minHeight: moderateScale(44),
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-
-    topButton: {
-      width: moderateScale(42),
-      height: moderateScale(42),
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    topCenter: {
-      alignItems: "center",
-      gap: moderateScale(2),
-    },
-
-    eyebrow: {
-      color: Theme.colors.neutral400,
-      fontSize: moderateScale(9),
-      fontWeight: "800",
-      letterSpacing: 1.6,
-    },
-
-    topTitle: {
-      color: Theme.colors.text,
-      fontSize: moderateScale(11),
-      fontWeight: "700",
-    },
-
-    artworkStage: {
-      alignItems: "center",
-      justifyContent: "center",
-      paddingTop: moderateScale(12),
-      paddingBottom: moderateScale(18),
-    },
-
-    largeArtwork: {
-      width: Math.min(windowWidth - moderateScale(64), moderateScale(330)),
-      height: Math.min(windowWidth - moderateScale(64), moderateScale(330)),
-      borderRadius: moderateScale(22),
-      backgroundColor: Theme.colors.neutral200,
-    },
-
-    artworkPlaceholder: {
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: Theme.colors.neutral200,
-    },
-
-    trackHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateScale(10),
-    },
-
-    trackInfo: {
-      flex: 1,
-      gap: moderateScale(4),
-    },
-
-    trackTitle: {
-      color: Theme.colors.text,
-      fontSize: moderateScale(20),
-      fontWeight: "800",
-      letterSpacing: -0.4,
-    },
-
-    trackArtist: {
-      color: Theme.colors.text,
-      fontSize: moderateScale(12),
-    },
-
-    slider: {
-      width: "100%",
-      height: moderateScale(32),
-      marginTop: moderateScale(14),
-    },
-
-    timeRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      marginTop: moderateScale(-5),
-    },
-
-    time: {
-      color: Theme.colors.text,
-      fontSize: moderateScale(10),
-      fontVariant: ["tabular-nums"],
-    },
-
-    controls: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: moderateScale(1),
-      marginTop: moderateScale(12),
-      marginBottom: moderateScale(12),
-    },
-
-    controlButton: {
-      width: moderateScale(40),
-      height: moderateScale(46),
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    playButton: {
-      width: moderateScale(60),
-      height: moderateScale(60),
-      borderRadius: moderateScale(30),
-      backgroundColor: Theme.colors.primary,
-      alignItems: "center",
-      justifyContent: "center",
-      shadowColor: Theme.colors.primary,
-      shadowOpacity: 0.22,
-      shadowRadius: moderateScale(10),
-      shadowOffset: {
-        width: 0,
-        height: moderateScale(4),
-      },
-      elevation: 4,
-    },
-
-    queuePanel: {
-      flex: 1,
-      minHeight: moderateScale(90),
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: Theme.colors.text,
-      paddingTop: moderateScale(11),
-    },
-
-    queueHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: moderateScale(8),
-    },
-
-    queueTitle: {
-      color: Theme.colors.text,
-      fontSize: moderateScale(15),
-      fontWeight: "800",
-    },
-
-    queueSubtitle: {
-      color: Theme.colors.neutral400,
-      fontSize: moderateScale(10),
-      marginTop: moderateScale(2),
-    },
-
-    emptyQueue: {
-      color: Theme.colors.neutral400,
-      textAlign: "center",
-      fontSize: moderateScale(11),
-      paddingVertical: moderateScale(20),
-    },
-
-    songCardWrap: {
-      marginBottom: moderateScale(3),
-    },
-  });
+  const isLiveRadio = isLiveMedia(activeTrack as SongItem | null);
 
   useEffect(() => {
     if (!seeking) {
@@ -376,7 +141,6 @@ export default function PlayerDock({
           duration: 260,
           useNativeDriver: true,
         }),
-
         Animated.timing(backdropAnim, {
           toValue: 1,
           duration: 220,
@@ -393,7 +157,6 @@ export default function PlayerDock({
         duration: 190,
         useNativeDriver: true,
       }),
-
       Animated.timing(backdropAnim, {
         toValue: 0,
         duration: 170,
@@ -423,14 +186,14 @@ export default function PlayerDock({
   const handleTogglePlay = useCallback(async () => {
     try {
       const activTrack = usePlayerStore.getState().activeTrack;
-      const isPlaying = usePlayerStore.getState().isPlaying;
-      const seekValue = usePlayerProgressStore.getState().position;
+      const currentPlaying = usePlayerStore.getState().isPlaying;
+      const currentPos = usePlayerProgressStore.getState().position;
       await PlayerService.togglePlay();
       await playerSyncService.emit(
         convertPlayerSongToSocket(
           activTrack,
-          !isPlaying,
-          seekValue,
+          !currentPlaying,
+          currentPos,
           "play-pause",
         ),
       );
@@ -473,7 +236,7 @@ export default function PlayerDock({
 
   const handleQueueSongPress = useCallback(
     (index: number) => {
-      handleSongPlay(index, songListForPlayer, true);
+      void handleSongPlay(index, songListForPlayer, true);
     },
     [songListForPlayer],
   );
@@ -486,35 +249,40 @@ export default function PlayerDock({
     }
   }, [activeTrack]);
 
+  const styles = useStyles(isLargeScreen, windowWidth, windowHeight);
+
   const track: any = activeTrack as SongItem | null;
   const artwork = getSongImage(track);
-
   const max = Math.max(duration, 1);
-
   const currentPosition = Math.min(
     Math.max(0, seeking ? seekValue : position),
     max,
   );
-
-  const progress = duration > 0 ? Math.min(position / duration, 1) : 0;
+  const progress = isLiveRadio
+    ? 1
+    : duration > 0
+      ? Math.min(position / duration, 1)
+      : 0;
 
   const resolvedActiveIndex = songListForPlayer.findIndex(
     (item: any) => item.id === activeMediaId || item.mediaId === activeMediaId,
   );
-
   const upcomingCount = Math.max(
     songListForPlayer.length - Math.max(resolvedActiveIndex, 0) - 1,
     0,
   );
 
-  const topInset = Math.max(insets.top, moderateScale(8));
-  const bottomInset = Math.max(insets.bottom, moderateScale(8));
+  const topInset = Math.max(insets.top, moderateScale(10));
+  const bottomInset = Math.max(insets.bottom, moderateScale(10));
 
   const RenderItem = useCallback(
     ({ item, index }: { item: SongItem; index: number }) => {
+      const hideActionButtons = isLiveRadio || isLiveMedia(item);
+
       return (
         <View style={styles.songCardWrap}>
           <SongSmallCard
+            isShowButton={!hideActionButtons}
             isActive={activeMediaId === item.id}
             title={item.name ?? item.title ?? "Unknown track"}
             image={getSongImage(item) as any}
@@ -525,7 +293,7 @@ export default function PlayerDock({
         </View>
       );
     },
-    [activeMediaId, handleQueueSongPress, styles.songCardWrap],
+    [activeMediaId, handleQueueSongPress, isLiveRadio, styles.songCardWrap],
   );
 
   if (!activeTrack || !track) {
@@ -543,13 +311,21 @@ export default function PlayerDock({
       >
         <View style={styles.miniProgress}>
           <View
-            style={[styles.miniProgressFill, { width: `${progress * 100}%` }]}
+            style={[
+              styles.miniProgressFill,
+              {
+                width: `${progress * 100}%`,
+                backgroundColor: isLiveRadio ? "#EF4444" : Theme.colors.primary,
+              },
+            ]}
           />
         </View>
 
         <View style={styles.miniRow}>
           {artwork ? (
             <Image source={{ uri: artwork }} style={styles.miniArtwork} />
+          ) : isLiveRadio ? (
+            <Image source={heritageFmCover} style={styles.miniArtwork} />
           ) : (
             <View style={[styles.miniArtwork, styles.artworkPlaceholder]}>
               <Ionicons
@@ -564,28 +340,31 @@ export default function PlayerDock({
             <Text numberOfLines={1} style={styles.miniTitle}>
               {track.title ?? track.name ?? "Unknown track"}
             </Text>
-
             <Text numberOfLines={1} style={styles.miniArtist}>
-              {track.artist ?? "Unknown artist"}
+              {isLiveRadio
+                ? `LIVE · ${track.artist ?? "Akashvani"}`
+                : (track.artist ?? "Unknown artist")}
             </Text>
           </View>
 
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation();
-              void handlePrevious();
-            }}
-            style={styles.miniButton}
-            hitSlop={5}
-            accessibilityRole="button"
-            accessibilityLabel="Previous track"
-          >
-            <Ionicons
-              name="play-skip-back"
-              size={moderateScale(18)}
-              color={Theme.colors.text}
-            />
-          </Pressable>
+          {!isLiveRadio ? (
+            <Pressable
+              onPress={(event) => {
+                event.stopPropagation();
+                void handlePrevious();
+              }}
+              style={styles.miniButton}
+              hitSlop={5}
+              accessibilityRole="button"
+              accessibilityLabel="Previous track"
+            >
+              <Ionicons
+                name="play-skip-back"
+                size={moderateScale(18)}
+                color={Theme.colors.text}
+              />
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={(event) => {
@@ -604,26 +383,28 @@ export default function PlayerDock({
             />
           </Pressable>
 
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation();
-              void handleNext();
-            }}
-            style={styles.miniButton}
-            hitSlop={5}
-            accessibilityRole="button"
-            accessibilityLabel="Next track"
-          >
-            <Ionicons
-              name="play-skip-forward"
-              size={moderateScale(18)}
-              color={Theme.colors.text}
-            />
-          </Pressable>
+          {!isLiveRadio ? (
+            <Pressable
+              onPress={(event) => {
+                event.stopPropagation();
+                void handleNext();
+              }}
+              style={styles.miniButton}
+              hitSlop={5}
+              accessibilityRole="button"
+              accessibilityLabel="Next track"
+            >
+              <Ionicons
+                name="play-skip-forward"
+                size={moderateScale(18)}
+                color={Theme.colors.text}
+              />
+            </Pressable>
+          ) : null}
         </View>
       </Pressable>
 
-      {/* Full-screen player */}
+      {/* Full-screen Glass Studio Player Modal */}
       <Modal
         visible={expanded}
         animationType="none"
@@ -645,6 +426,27 @@ export default function PlayerDock({
             ]}
           />
 
+          {/* Blurred Artwork Backdrop + Scrim */}
+          {artwork || isLiveRadio ? (
+            <Image
+              source={artwork ? { uri: artwork } : heritageFmCover}
+              blurRadius={65}
+              style={styles.backdropArtwork}
+              resizeMode="cover"
+            />
+          ) : null}
+
+          <LinearGradient
+            colors={[
+              withOpacity(Theme.colors.background, 0.5),
+              withOpacity(Theme.colors.background, 0.85),
+              Theme.colors.background,
+            ]}
+            locations={[0, 0.52, 1]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+
           <SafeAreaView style={{ flex: 1 }} edges={["left", "right"]}>
             <Animated.View
               style={[
@@ -657,263 +459,340 @@ export default function PlayerDock({
                     {
                       translateY: slideAnim.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [Math.min(windowHeight * 0.16, 120), 0],
+                        outputRange: [Math.min(windowHeight * 0.14, 100), 0],
                       }),
                     },
                   ],
                 },
               ]}
             >
-              {/* Header */}
+              {/* Top Bar */}
               <View style={styles.topBar}>
                 <Pressable
                   onPress={closePlayer}
-                  style={styles.topButton}
+                  style={({ pressed }) => [
+                    styles.topIconPill,
+                    pressed && styles.pressed,
+                  ]}
                   accessibilityRole="button"
                   accessibilityLabel="Close player"
                 >
-                  <Ionicons
-                    name="chevron-down"
-                    size={moderateScale(25)}
-                    color={Theme.colors.text}
-                  />
+                  <ChevronDown size={20} color={Theme.colors.text} />
                 </Pressable>
 
-                <View style={styles.topCenter}>
-                  <Text style={styles.eyebrow}>NOW PLAYING</Text>
-                  <Text style={styles.topTitle}>RIFFLY PLAYER</Text>
+                <View style={styles.topCenterPill}>
+                  {isLiveRadio ? <View style={styles.liveDot} /> : null}
+                  <Text style={styles.topCenterText}>
+                    {isLiveRadio ? "LIVE BROADCAST" : "NOW PLAYING"}
+                  </Text>
                 </View>
 
-                <Pressable
-                  onPress={() => setQueueVisible((visible) => !visible)}
-                  style={styles.topButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    queueVisible ? "Hide queue" : "Show queue"
-                  }
-                >
-                  <Ionicons
-                    name="list"
-                    size={moderateScale(23)}
-                    color={
-                      queueVisible ? Theme.colors.primary : Theme.colors.text
+                {!isLargeScreen ? (
+                  <Pressable
+                    onPress={() => setQueueVisible((visible) => !visible)}
+                    style={({ pressed }) => [
+                      styles.topIconPill,
+                      queueVisible && styles.topIconPillActive,
+                      pressed && styles.pressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      queueVisible ? "Hide queue" : "Show queue"
                     }
-                  />
-                </Pressable>
-              </View>
-
-              {/* Album artwork */}
-              <View style={styles.artworkStage}>
-                {artwork ? (
-                  <Image
-                    source={{ uri: artwork }}
-                    style={styles.largeArtwork}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View
-                    style={[styles.largeArtwork, styles.artworkPlaceholder]}
                   >
-                    <Ionicons
-                      name="musical-notes"
-                      size={moderateScale(70)}
-                      color={Theme.colors.neutral400}
-                    />
-                  </View>
-                )}
-              </View>
-
-              <PlayedBy />
-
-              {/* Track information */}
-              <View style={styles.trackHeader}>
-                <View style={styles.trackInfo}>
-                  <Text numberOfLines={1} style={styles.trackTitle}>
-                    {track.title ?? track.name ?? "Unknown track"}
-                  </Text>
-
-                  <Text numberOfLines={1} style={styles.trackArtist}>
-                    {track.artist ?? "Unknown artist"}
-                  </Text>
-                </View>
-
-                <Pressable
-                  onPress={handleShuffle}
-                  style={styles.topButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isShuffled ? "Disable shuffle" : "Enable shuffle"
-                  }
-                >
-                  <Ionicons
-                    name="shuffle"
-                    size={moderateScale(23)}
-                    color={
-                      isShuffled ? Theme.colors.primary : Theme.colors.text
-                    }
-                  />
-                </Pressable>
-              </View>
-
-              {/* Seek bar */}
-              <Slider
-                style={styles.slider}
-                minimumValue={0}
-                maximumValue={max}
-                value={currentPosition}
-                minimumTrackTintColor={Theme.colors.primary}
-                maximumTrackTintColor={Theme.colors.neutral300}
-                thumbTintColor={Theme.colors.primary}
-                disabled={duration <= 0}
-                onSlidingStart={() => {
-                  setSeeking(true);
-                  setSeekValue(position);
-                }}
-                onValueChange={setSeekValue}
-                onSlidingComplete={seek}
-              />
-
-              <View style={styles.timeRow}>
-                <Text style={styles.time}>{formatTime(currentPosition)}</Text>
-
-                <Text style={styles.time}>{formatTime(duration)}</Text>
-              </View>
-
-              {/* Playback controls */}
-              <View style={styles.controls}>
-                <Pressable
-                  onPress={handleShuffle}
-                  style={styles.controlButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isShuffled ? "Disable shuffle" : "Enable shuffle"
-                  }
-                >
-                  <Ionicons
-                    name="shuffle"
-                    size={moderateScale(21)}
-                    color={
-                      isShuffled ? Theme.colors.primary : Theme.colors.text
-                    }
-                  />
-                </Pressable>
-
-                <Pressable
-                  onPress={handlePrevious}
-                  style={styles.controlButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous track"
-                >
-                  <Ionicons
-                    name="play-skip-back"
-                    size={moderateScale(26)}
-                    color={Theme.colors.text}
-                  />
-                </Pressable>
-
-                <Pressable
-                  onPress={handleTogglePlay}
-                  style={styles.playButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={isPlaying ? "Pause" : "Play"}
-                >
-                  <Ionicons
-                    name={isPlaying ? "pause" : "play"}
-                    size={moderateScale(29)}
-                    color={Theme.colors.background}
-                  />
-                </Pressable>
-
-                <Pressable
-                  onPress={handleNext}
-                  style={styles.controlButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Next track"
-                >
-                  <Ionicons
-                    name="play-skip-forward"
-                    size={moderateScale(26)}
-                    color={Theme.colors.text}
-                  />
-                </Pressable>
-
-                <Pressable
-                  onPress={handleRepeat}
-                  style={styles.controlButton}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Repeat ${repeatMode}`}
-                >
-                  <View>
-                    <Ionicons
-                      name="repeat"
-                      size={moderateScale(21)}
+                    <ListMusic
+                      size={18}
                       color={
-                        repeatMode !== "off"
-                          ? Theme.colors.primary
+                        queueVisible
+                          ? Theme.colors.background
                           : Theme.colors.text
                       }
                     />
-
-                    {repeatMode === "track" && (
-                      <Text
-                        style={{
-                          position: "absolute",
-                          alignSelf: "center",
-                          top: moderateScale(6),
-                          color: Theme.colors.primary,
-                          fontSize: moderateScale(8),
-                          fontWeight: "800",
-                        }}
-                      >
-                        1
-                      </Text>
-                    )}
-                  </View>
-                </Pressable>
+                  </Pressable>
+                ) : (
+                  <View style={styles.topSpacer} />
+                )}
               </View>
 
-              {/* Expandable queue */}
-              {queueVisible && (
-                <View style={styles.queuePanel}>
-                  <View style={styles.queueHeader}>
-                    <View>
-                      <Text style={styles.queueTitle}>Up Next</Text>
+              {/* Main Workspace */}
+              <View style={styles.workspace}>
+                {/* Left / Main Glass Studio Card */}
+                {isLargeScreen || !queueVisible ? (
+                  <ScrollView
+                    style={styles.playerScroll}
+                    contentContainerStyle={styles.playerColumn}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    <View style={styles.studioCard}>
+                      {/* Artwork */}
+                      <View style={styles.artworkStage}>
+                        {artwork ? (
+                          <Image
+                            source={{ uri: artwork }}
+                            style={styles.largeArtwork}
+                            resizeMode="cover"
+                          />
+                        ) : isLiveRadio ? (
+                          <Image
+                            source={heritageFmCover}
+                            style={styles.largeArtwork}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              styles.largeArtwork,
+                              styles.artworkPlaceholder,
+                            ]}
+                          >
+                            <Radio size={56} color={Theme.colors.primary} />
+                          </View>
+                        )}
+                      </View>
 
-                      <Text style={styles.queueSubtitle}>
-                        {upcomingCount} upcoming{" "}
-                        {upcomingCount === 1 ? "track" : "tracks"}
-                      </Text>
+                      {/* Track Info */}
+                      <View style={styles.trackHeader}>
+                        <View style={styles.trackInfo}>
+                          <Text numberOfLines={2} style={styles.trackTitle}>
+                            {track.title ?? track.name ?? "Unknown track"}
+                          </Text>
+                          <Text numberOfLines={1} style={styles.trackArtist}>
+                            {track.artist ?? "Unknown artist"}
+                          </Text>
+                        </View>
+
+                        {isLiveRadio ? (
+                          <View style={styles.liveBadge}>
+                            <View style={styles.liveDotWhite} />
+                            <Text style={styles.liveBadgeText}>LIVE</Text>
+                          </View>
+                        ) : null}
+                      </View>
+
+                      {/* Seek Bar or Live Banner */}
+                      {isLiveRadio ? (
+                        <View style={styles.liveStreamBanner}>
+                          <Radio size={15} color="#EF4444" />
+                          <Text style={styles.liveStreamText}>
+                            Streaming live FM in real time
+                          </Text>
+                        </View>
+                      ) : (
+                        <View style={styles.progressBlock}>
+                          <Slider
+                            style={styles.slider}
+                            minimumValue={0}
+                            maximumValue={max}
+                            value={currentPosition}
+                            minimumTrackTintColor={Theme.colors.primary}
+                            maximumTrackTintColor={withOpacity(
+                              Theme.colors.text,
+                              0.18,
+                            )}
+                            thumbTintColor={Theme.colors.primary}
+                            disabled={duration <= 0}
+                            onSlidingStart={() => {
+                              setSeeking(true);
+                              setSeekValue(position);
+                            }}
+                            onValueChange={setSeekValue}
+                            onSlidingComplete={seek}
+                          />
+
+                          <View style={styles.timeRow}>
+                            <Text style={styles.time}>
+                              {formatTime(currentPosition)}
+                            </Text>
+                            <Text style={styles.time}>
+                              {formatTime(duration)}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Transport Controls */}
+                      <View style={styles.controls}>
+                        <Pressable
+                          disabled={isLiveRadio}
+                          onPress={handleShuffle}
+                          style={({ pressed }) => [
+                            styles.controlButton,
+                            isLiveRadio && styles.controlDisabled,
+                            pressed && !isLiveRadio && styles.pressed,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isShuffled ? "Disable shuffle" : "Enable shuffle"
+                          }
+                        >
+                          <Shuffle
+                            size={19}
+                            color={
+                              isShuffled
+                                ? Theme.colors.primary
+                                : Theme.colors.text
+                            }
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          disabled={isLiveRadio}
+                          onPress={handlePrevious}
+                          style={({ pressed }) => [
+                            styles.controlButton,
+                            isLiveRadio && styles.controlDisabled,
+                            pressed && !isLiveRadio && styles.pressed,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Previous track"
+                        >
+                          <SkipBack
+                            size={22}
+                            color={Theme.colors.text}
+                            fill={Theme.colors.text}
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          onPress={handleTogglePlay}
+                          style={({ pressed }) => [
+                            styles.playButton,
+                            pressed && styles.pressed,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={isPlaying ? "Pause" : "Play"}
+                        >
+                          {isPlaying ? (
+                            <Pause
+                              size={24}
+                              color={Theme.colors.background}
+                              fill={Theme.colors.background}
+                            />
+                          ) : (
+                            <Play
+                              size={24}
+                              color={Theme.colors.background}
+                              fill={Theme.colors.background}
+                            />
+                          )}
+                        </Pressable>
+
+                        <Pressable
+                          disabled={isLiveRadio}
+                          onPress={handleNext}
+                          style={({ pressed }) => [
+                            styles.controlButton,
+                            isLiveRadio && styles.controlDisabled,
+                            pressed && !isLiveRadio && styles.pressed,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel="Next track"
+                        >
+                          <SkipForward
+                            size={22}
+                            color={Theme.colors.text}
+                            fill={Theme.colors.text}
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          disabled={isLiveRadio}
+                          onPress={handleRepeat}
+                          style={({ pressed }) => [
+                            styles.controlButton,
+                            isLiveRadio && styles.controlDisabled,
+                            pressed && !isLiveRadio && styles.pressed,
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Repeat ${repeatMode}`}
+                        >
+                          <View style={styles.repeatWrap}>
+                            <Repeat
+                              size={19}
+                              color={
+                                repeatMode !== "off"
+                                  ? Theme.colors.primary
+                                  : Theme.colors.text
+                              }
+                            />
+                            {repeatMode === "track" ? (
+                              <Text style={styles.repeatOne}>1</Text>
+                            ) : null}
+                          </View>
+                        </Pressable>
+                      </View>
                     </View>
 
-                    <Ionicons
-                      name="reorder-two"
-                      size={moderateScale(22)}
-                      color={Theme.colors.neutral400}
-                    />
-                  </View>
+                    {/* Live Listener Card (Mobile: below studio card) */}
+                    {!isLargeScreen ? (
+                      <View style={styles.mobileBottomRow}>
+                        <PlayedBy />
+                        <Pressable
+                          onPress={() => setQueueVisible(true)}
+                          style={({ pressed }) => [
+                            styles.upNextPillBtn,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <ListMusic size={15} color={Theme.colors.primary} />
+                          <Text style={styles.upNextPillText}>
+                            {isLiveRadio
+                              ? "Live Info"
+                              : `Up Next (${upcomingCount})`}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </ScrollView>
+                ) : null}
 
-                  <FlatList
-                    data={songListForPlayer}
-                    renderItem={RenderItem}
-                    keyExtractor={(item, index) =>
-                      String(item.id ?? item.mediaId ?? item.url ?? index)
-                    }
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{
-                      paddingBottom: moderateScale(10),
-                    }}
-                    initialNumToRender={8}
-                    maxToRenderPerBatch={8}
-                    windowSize={5}
-                    removeClippedSubviews
-                    ListEmptyComponent={
-                      <Text style={styles.emptyQueue}>
-                        Your queue is empty.
-                      </Text>
-                    }
-                  />
-                </View>
-              )}
+                {/* Right Column (Large Screen: PlayedBy + Up Next) or Mobile Queue View */}
+                {isLargeScreen || queueVisible ? (
+                  <View style={styles.rightColumn}>
+                    {isLargeScreen ? <PlayedBy /> : null}
+
+                    <View style={styles.queueCard}>
+                      <View style={styles.queueHeader}>
+                        <View>
+                          <Text style={styles.queueTitle}>Up Next</Text>
+                          <Text style={styles.queueSubtitle}>
+                            {isLiveRadio
+                              ? "Live FM stream"
+                              : `${upcomingCount} upcoming ${
+                                  upcomingCount === 1 ? "track" : "tracks"
+                                }`}
+                          </Text>
+                        </View>
+
+                        <View style={styles.queueCountPill}>
+                          <Text style={styles.queueCountText}>
+                            {songListForPlayer.length}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <FlatList
+                        data={songListForPlayer}
+                        renderItem={RenderItem}
+                        keyExtractor={(item, index) =>
+                          String(item.id ?? item.mediaId ?? item.url ?? index)
+                        }
+                        showsVerticalScrollIndicator={false}
+                        contentContainerStyle={styles.queueListContent}
+                        initialNumToRender={8}
+                        maxToRenderPerBatch={8}
+                        windowSize={5}
+                        removeClippedSubviews
+                        ListEmptyComponent={
+                          <Text style={styles.emptyQueue}>
+                            Your queue is empty.
+                          </Text>
+                        }
+                      />
+                    </View>
+                  </View>
+                ) : null}
+              </View>
             </Animated.View>
           </SafeAreaView>
         </View>
@@ -922,96 +801,512 @@ export default function PlayerDock({
   );
 }
 
+const useStyles = (
+  isLargeScreen: boolean,
+  windowWidth: number,
+  windowHeight: number,
+) => {
+  const { Theme } = useTheme();
+
+  const artworkSize = isLargeScreen
+    ? Math.min(windowWidth * 0.25, windowHeight * 0.34, 270)
+    : Math.min(windowWidth - 76, windowHeight * 0.33, 275);
+
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        root: {
+          position: "relative",
+        },
+
+        miniCard: {
+          overflow: "hidden",
+          marginBottom: moderateScale(4),
+          backgroundColor: Theme.colors.background,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: Theme.colors.neutral300,
+        },
+
+        miniProgress: {
+          height: moderateScale(2),
+          width: "100%",
+        },
+
+        miniProgressFill: {
+          height: "100%",
+          backgroundColor: Theme.colors.primary,
+        },
+
+        miniRow: {
+          minHeight: moderateScale(64),
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: moderateScale(14),
+          paddingVertical: moderateScale(7),
+          gap: moderateScale(8),
+        },
+
+        miniArtwork: {
+          width: moderateScale(45),
+          height: moderateScale(45),
+          borderRadius: moderateScale(9),
+          backgroundColor: Theme.colors.neutral200,
+        },
+
+        miniTrackInfo: {
+          flex: 1,
+          gap: moderateScale(3),
+        },
+
+        miniTitle: {
+          color: Theme.colors.text,
+          fontSize: moderateScale(12),
+          fontWeight: "700",
+        },
+
+        miniArtist: {
+          color: Theme.colors.neutral600,
+          fontSize: moderateScale(10),
+        },
+
+        miniButton: {
+          width: moderateScale(36),
+          height: moderateScale(42),
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        miniPlay: {
+          width: moderateScale(40),
+          height: moderateScale(40),
+          borderRadius: moderateScale(20),
+          backgroundColor: Theme.colors.primary,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        modal: {
+          flex: 1,
+          backgroundColor: Theme.colors.background,
+        },
+
+        backdropArtwork: {
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          opacity: 0.45,
+        },
+
+        screen: {
+          flex: 1,
+          paddingHorizontal: isLargeScreen ? 28 : 16,
+          maxWidth: isLargeScreen ? 1160 : undefined,
+          width: "100%",
+          alignSelf: "center",
+          gap: 12,
+        },
+
+        topBar: {
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        },
+
+        topIconPill: {
+          width: 40,
+          height: 40,
+          borderRadius: 14,
+          backgroundColor: withOpacity(Theme.colors.text, 0.08),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.12),
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        topIconPillActive: {
+          backgroundColor: Theme.colors.primary,
+          borderColor: Theme.colors.primary,
+        },
+
+        topSpacer: {
+          width: 40,
+        },
+
+        topCenterPill: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: 14,
+          paddingVertical: 6,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.text, 0.08),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.12),
+        },
+
+        liveDot: {
+          width: 7,
+          height: 7,
+          borderRadius: 999,
+          backgroundColor: "#EF4444",
+        },
+
+        topCenterText: {
+          fontSize: 10,
+          fontWeight: "800",
+          letterSpacing: 1.3,
+          color: Theme.colors.text,
+        },
+
+        workspace: {
+          flex: 1,
+          flexDirection: isLargeScreen ? "row" : "column",
+          gap: isLargeScreen ? 22 : 12,
+          minHeight: 0,
+        },
+
+        playerScroll: {
+          flex: isLargeScreen ? 1.05 : 1,
+        },
+
+        playerColumn: {
+          flexGrow: 1,
+          justifyContent: "center",
+          gap: 12,
+          paddingBottom: 10,
+        },
+
+        studioCard: {
+          borderRadius: 28,
+          padding: isLargeScreen ? 22 : 16,
+          backgroundColor: withOpacity(Theme.colors.text, 0.06),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.12),
+          gap: 14,
+        },
+
+        artworkStage: {
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        largeArtwork: {
+          width: artworkSize,
+          height: artworkSize,
+          borderRadius: 20,
+          backgroundColor: withOpacity(Theme.colors.text, 0.08),
+        },
+
+        artworkPlaceholder: {
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        trackHeader: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+        },
+
+        trackInfo: {
+          flex: 1,
+          gap: 3,
+        },
+
+        trackTitle: {
+          color: Theme.colors.text,
+          fontSize: isLargeScreen ? 22 : 19,
+          fontWeight: "800",
+          letterSpacing: -0.4,
+        },
+
+        trackArtist: {
+          color: withOpacity(Theme.colors.text, 0.7),
+          fontSize: 13,
+          fontWeight: "500",
+        },
+
+        liveBadge: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          borderRadius: 999,
+          backgroundColor: "#EF4444",
+        },
+
+        liveDotWhite: {
+          width: 6,
+          height: 6,
+          borderRadius: 999,
+          backgroundColor: "#FFFFFF",
+        },
+
+        liveBadgeText: {
+          fontSize: 10,
+          fontWeight: "800",
+          letterSpacing: 0.8,
+          color: "#FFFFFF",
+        },
+
+        liveStreamBanner: {
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          borderRadius: 14,
+          backgroundColor: withOpacity("#EF4444", 0.12),
+          borderWidth: 1,
+          borderColor: withOpacity("#EF4444", 0.28),
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+        },
+
+        liveStreamText: {
+          fontSize: 12,
+          fontWeight: "700",
+          color: Theme.colors.text,
+        },
+
+        progressBlock: {
+          gap: 0,
+        },
+
+        slider: {
+          width: "100%",
+          height: 30,
+        },
+
+        timeRow: {
+          flexDirection: "row",
+          justifyContent: "space-between",
+          marginTop: -4,
+        },
+
+        time: {
+          color: withOpacity(Theme.colors.text, 0.65),
+          fontSize: 11,
+          fontVariant: ["tabular-nums"],
+        },
+
+        controls: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: 4,
+          marginTop: 2,
+        },
+
+        controlButton: {
+          width: 42,
+          height: 42,
+          borderRadius: 14,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        controlDisabled: {
+          opacity: 0.3,
+        },
+
+        playButton: {
+          width: 58,
+          height: 58,
+          borderRadius: 999,
+          backgroundColor: Theme.colors.primary,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        repeatWrap: {
+          position: "relative",
+          alignItems: "center",
+          justifyContent: "center",
+        },
+
+        repeatOne: {
+          position: "absolute",
+          fontSize: 8,
+          fontWeight: "800",
+          color: Theme.colors.primary,
+        },
+
+        mobileBottomRow: {
+          gap: 10,
+        },
+
+        upNextPillBtn: {
+          alignSelf: "center",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 7,
+          paddingHorizontal: 18,
+          paddingVertical: 10,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.16),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.28),
+        },
+
+        upNextPillText: {
+          fontSize: 12,
+          fontWeight: "700",
+          color: Theme.colors.primary,
+        },
+
+        rightColumn: {
+          flex: isLargeScreen ? 0.95 : 1,
+          maxWidth: isLargeScreen ? 460 : undefined,
+          gap: 12,
+          minHeight: 0,
+        },
+
+        queueCard: {
+          flex: 1,
+          minHeight: 140,
+          borderRadius: 24,
+          padding: isLargeScreen ? 18 : 14,
+          backgroundColor: withOpacity(Theme.colors.text, 0.05),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.1),
+          gap: 10,
+        },
+
+        queueHeader: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        },
+
+        queueTitle: {
+          color: Theme.colors.text,
+          fontSize: 16,
+          fontWeight: "800",
+        },
+
+        queueSubtitle: {
+          color: withOpacity(Theme.colors.text, 0.6),
+          fontSize: 12,
+          marginTop: 2,
+        },
+
+        queueCountPill: {
+          paddingHorizontal: 10,
+          paddingVertical: 4,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.14),
+        },
+
+        queueCountText: {
+          fontSize: 11,
+          fontWeight: "800",
+          color: Theme.colors.primary,
+        },
+
+        queueListContent: {
+          paddingBottom: 8,
+          gap: 6,
+        },
+
+        emptyQueue: {
+          color: withOpacity(Theme.colors.text, 0.55),
+          textAlign: "center",
+          fontSize: 12,
+          paddingVertical: 24,
+        },
+
+        songCardWrap: {
+          marginBottom: 2,
+        },
+
+        pressed: {
+          opacity: 0.84,
+        },
+      }),
+    [Theme, isLargeScreen, artworkSize],
+  );
+};
+
 const PlayedBy = () => {
   const lastSocketUser = useAuthStore((state) => state.lastSocketUser);
   const id: any = useAuthStore((state) => state.user?.id);
   const { data } = useGetUserByIdQuery(lastSocketUser || id);
   const { Theme } = useTheme();
 
-  const styles = StyleSheet.create({
-    container: {
-      flexDirection: "row",
-      alignItems: "center",
-      padding: moderateScale(8),
-      marginVertical: moderateScale(8),
-      borderRadius: moderateScale(16),
-      backgroundColor: Theme.colors.background,
-      borderWidth: 1,
-      borderColor: Theme.colors.primary,
-      gap: moderateScale(12),
-    },
-    avatar: {
-      width: moderateScale(46),
-      height: moderateScale(46),
-      borderRadius: moderateScale(23),
-      backgroundColor: Theme.colors.background,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: Theme.colors.primary,
-    },
-    content: {
-      flex: 1,
-      gap: moderateScale(4),
-    },
-    eyebrow: {
-      fontSize: moderateScale(10),
-      fontWeight: "600",
-      letterSpacing: 1,
-      color: Theme.colors.text,
-      textTransform: "uppercase",
-    },
-    name: {
-      fontSize: moderateScale(14),
-      fontWeight: "700",
-      color: Theme.colors.text,
-    },
-    subtitle: {
-      fontSize: moderateScale(11),
-      color: Theme.colors.text,
-    },
-    status: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: moderateScale(5),
-      paddingHorizontal: moderateScale(8),
-      paddingVertical: moderateScale(5),
-      borderRadius: moderateScale(20),
-      backgroundColor: Theme.colors.background,
-    },
-    statusText: {
-      fontSize: moderateScale(10),
-      fontWeight: "600",
-      color: Theme.colors.primary,
-    },
-  });
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        container: {
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          borderRadius: 18,
+          backgroundColor: withOpacity(Theme.colors.text, 0.05),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.25),
+          gap: 12,
+        },
+        avatar: {
+          width: 38,
+          height: 38,
+          borderRadius: 12,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.16),
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        content: {
+          flex: 1,
+          gap: 2,
+        },
+        eyebrow: {
+          fontSize: 9,
+          fontWeight: "800",
+          letterSpacing: 1,
+          color: withOpacity(Theme.colors.text, 0.58),
+          textTransform: "uppercase",
+        },
+        name: {
+          fontSize: 14,
+          fontWeight: "700",
+          color: Theme.colors.text,
+        },
+        status: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 5,
+          paddingHorizontal: 9,
+          paddingVertical: 4,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.15),
+        },
+        statusText: {
+          fontSize: 10,
+          fontWeight: "700",
+          color: Theme.colors.primary,
+        },
+      }),
+    [Theme],
+  );
 
   return (
     <View style={styles.container}>
       <View style={styles.avatar}>
-        <Ionicons
-          name="musical-notes"
-          size={moderateScale(22)}
-          color={Theme.colors.primary}
-        />
+        <Headphones size={18} color={Theme.colors.primary} />
       </View>
 
       <View style={styles.content}>
         <Text style={styles.eyebrow}>Played by</Text>
-
         <Text style={styles.name} numberOfLines={1}>
           {data?.name || "Unknown User"}
         </Text>
-
-        {/* <Text style={styles.subtitle}>Last played by this listener</Text> */}
       </View>
 
       <View style={styles.status}>
-        <Ionicons
-          name="headset-outline"
-          size={moderateScale(13)}
-          color={Theme.colors.primary}
-        />
         <Text style={styles.statusText}>Listener</Text>
       </View>
     </View>

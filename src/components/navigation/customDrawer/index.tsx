@@ -106,8 +106,8 @@ export default function CustomDrawer() {
     (state) => state.setLanguageFilterMode,
   );
 
-  const [appearanceExpanded, setAppearanceExpanded] = useState(true);
-  const [musicExpanded, setMusicExpanded] = useState(true);
+  const [appearanceExpanded, setAppearanceExpanded] = useState(false);
+  const [musicExpanded, setMusicExpanded] = useState(false);
   const [audioEffectsExpanded, setAudioEffectsExpanded] = useState(false);
 
   const colors = Theme.colors;
