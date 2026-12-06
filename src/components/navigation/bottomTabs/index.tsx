@@ -36,16 +36,8 @@ const TAB_ROUTES = [
     name: "friends",
     path: "/friends",
     label: "Friends",
-    icon: "person-outline",
-    activeIcon: "person",
-  },
-
-  {
-    name: "users",
-    path: "/users",
-    label: "Live Users",
-    icon: "person-outline",
-    activeIcon: "person",
+    icon: "people-outline",
+    activeIcon: "people",
   },
   {
     name: "library",
@@ -130,8 +122,8 @@ export default function CustomTabBar() {
             pathname === tab.path || pathname.startsWith(`${tab.path}/`);
 
           const showIcon =
-            (tab.path == "/users" && invitations?.length) ||
-            (tab.path == "/friends" && receivedRequests?.length);
+            tab.path === "/friends" &&
+            Boolean(receivedRequests?.length || invitations?.length);
 
           return (
             <Pressable
