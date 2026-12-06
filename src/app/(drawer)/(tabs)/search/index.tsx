@@ -8,32 +8,41 @@ import {
   usePlaylistsSearchQuery,
   useSongsSearchQuery,
 } from "@/screens/search/api/api.queries";
+import {
+  MemoizedSearchDiscovery,
+  SEARCH_LARGE_BREAKPOINT,
+} from "@/screens/search/components/SearchDiscovery";
 import { usePlayerStore } from "@/store/player.store";
 import { useTheme } from "@/themes/theme.context";
 import { handleSongPlay } from "@/utils/handleSongPlay";
-import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, Disc3, ListMusic, Search, X } from "lucide-react-native";
+import {
+  ComponentRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   Keyboard,
   Pressable,
-  SectionList,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { useResponsive } from "react-native-fluid-styles";
 
 const CATEGORIES = ["All", "Songs", "Albums", "Playlists"] as const;
 
 type SearchCategory = (typeof CATEGORIES)[number];
-
-const TRENDING = ["Blinding Lights", "Levitating", "Chill Vibes"];
 
 const RECENT_SEARCHES_KEY = "@riffly/recent-searches";
 const MAX_RECENT_SEARCHES = 5;
@@ -63,30 +72,29 @@ type SearchResult =
       item: SearchItem;
     };
 
-type SearchRow =
+type DisplayResultRow =
   | {
-      type: "discovery";
-      id: string;
-    }
-  | {
-      type: "results-header";
-      id: string;
-    }
-  | {
-      type: "empty";
-      id: string;
-    }
-  | {
-      type: "song";
-      id: string;
-      song: SearchItem;
-    }
-  | {
-      type: "collection";
+      rowType: "song";
       id: string;
       item: SearchItem;
-      collectionType: "album" | "playlist";
+    }
+  | {
+      rowType: "collection";
+      id: string;
+      kind: "album" | "playlist";
+      item: SearchItem;
+    }
+  | {
+      rowType: "collection-group";
+      id: string;
+      items: { kind: "album" | "playlist"; item: SearchItem }[];
     };
+
+const getCollectionColumns = (width: number) => {
+  if (width >= 1080) return 4;
+  if (width >= SEARCH_LARGE_BREAKPOINT) return 3;
+  return 2;
+};
 
 const getItemName = (item: SearchItem) => item.name ?? item.title ?? "Untitled";
 
@@ -100,16 +108,21 @@ const getItemImage = (item: SearchItem) =>
 
 export default function SearchScreen() {
   const { Theme } = useTheme();
-  const styles = useStyles();
-  const r = useResponsive();
+  const { width } = useWindowDimensions();
+  const isLargeScreen = width >= SEARCH_LARGE_BREAKPOINT;
+  const collectionColumns = getCollectionColumns(width);
+  const styles = useStyles(isLargeScreen);
   const router = useRouter();
+
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [category, setCategory] = useState<SearchCategory>("All");
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [recentSearchesLoaded, setRecentSearchesLoaded] = useState(false);
   const [isDebouncing, setIsDebouncing] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+
   // Restore recent searches from AsyncStorage.
   useEffect(() => {
     let mounted = true;
@@ -125,7 +138,6 @@ export default function SearchScreen() {
             const validSearches = parsed.filter(
               (value): value is string => typeof value === "string",
             );
-
             setRecentSearches(validSearches.slice(0, MAX_RECENT_SEARCHES));
           }
         }
@@ -145,11 +157,9 @@ export default function SearchScreen() {
     };
   }, []);
 
-  // Persist recent searches after loading the saved history.
+  // Persist recent searches after loading saved history.
   useEffect(() => {
-    if (!recentSearchesLoaded) {
-      return;
-    }
+    if (!recentSearchesLoaded) return;
 
     AsyncStorage.setItem(
       RECENT_SEARCHES_KEY,
@@ -188,16 +198,49 @@ export default function SearchScreen() {
     [debouncedQuery],
   );
 
-  // Search APIs.
   const songsQuery = useSongsSearchQuery(searchParams);
   const albumsQuery = useAlbumsSearchQuery(searchParams);
   const playlistsQuery = usePlaylistsSearchQuery(searchParams);
 
   const activeMediaId = usePlayerStore((state) => state.activeTrack?.mediaId);
-
   const showResults = debouncedQuery.length > 0;
 
-  // Flatten paginated results.
+  useEffect(() => {
+    scrollY.setValue(0);
+  }, [showResults, scrollY]);
+
+  const eyebrowOpacity = scrollY.interpolate({
+    inputRange: [0, 36],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
+
+  const eyebrowMaxHeight = scrollY.interpolate({
+    inputRange: [0, 36],
+    outputRange: [28, 0],
+    extrapolate: "clamp",
+  });
+
+  const eyebrowMarginBottom = scrollY.interpolate({
+    inputRange: [0, 36],
+    outputRange: [6, 0],
+    extrapolate: "clamp",
+  });
+
+  const headingFontSize = scrollY.interpolate({
+    inputRange: [0, 48],
+    outputRange: [isLargeScreen ? 32 : 28, 18],
+    extrapolate: "clamp",
+  });
+
+  const handleScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: false,
+      }),
+    [scrollY],
+  );
+
   const songs = useMemo(
     () => songsQuery.data?.pages.flat() ?? [],
     [songsQuery.data],
@@ -213,17 +256,10 @@ export default function SearchScreen() {
     [playlistsQuery.data],
   );
 
-  // Combine songs, albums, and playlists in the All tab.
   const mixedResults = useMemo<SearchResult[]>(
     () => [
-      ...songs.map((item: SearchItem) => ({
-        kind: "song" as const,
-        item,
-      })),
-      ...albums.map((item: SearchItem) => ({
-        kind: "album" as const,
-        item,
-      })),
+      ...songs.map((item: SearchItem) => ({ kind: "song" as const, item })),
+      ...albums.map((item: SearchItem) => ({ kind: "album" as const, item })),
       ...playlists.map((item: SearchItem) => ({
         kind: "playlist" as const,
         item,
@@ -232,7 +268,6 @@ export default function SearchScreen() {
     [songs, albums, playlists],
   );
 
-  // Select the query matching the current category.
   const activeQuery =
     category === "Songs"
       ? songsQuery
@@ -242,7 +277,6 @@ export default function SearchScreen() {
           ? playlistsQuery
           : null;
 
-  // Use combined results for All and individual results for other tabs.
   const results = useMemo<SearchResult[]>(() => {
     if (category === "All") {
       return mixedResults;
@@ -258,6 +292,14 @@ export default function SearchScreen() {
       item,
     }));
   }, [category, mixedResults, activeQuery?.data]);
+
+  const songResultsOnly = useMemo(
+    () =>
+      results
+        .filter((r): r is Extract<SearchResult, { kind: "song" }> => r.kind === "song")
+        .map((r) => r.item),
+    [results],
+  );
 
   const anyInitialPending =
     category === "All"
@@ -279,18 +321,20 @@ export default function SearchScreen() {
       (anyInitialPending && results.length === 0) ||
       (anyFetching && results.length === 0));
 
-  // Update the search input.
+  const isFetchingNextPage =
+    category === "All"
+      ? songsQuery.isFetchingNextPage ||
+        albumsQuery.isFetchingNextPage ||
+        playlistsQuery.isFetchingNextPage
+      : Boolean(activeQuery?.isFetchingNextPage);
+
   const handleSearch = useCallback((value: string) => {
     setQuery(value);
   }, []);
 
-  // Save a search in recent history, keeping the newest first.
   const rememberSearch = useCallback((value: string) => {
     const normalized = value.trim().replace(/\s+/g, " ");
-
-    if (!normalized) {
-      return;
-    }
+    if (!normalized) return;
 
     setRecentSearches((previous) =>
       [
@@ -302,539 +346,44 @@ export default function SearchScreen() {
     );
   }, []);
 
-  // Save completed searches, not each keystroke.
   useEffect(() => {
     if (debouncedQuery.trim() && !isDebouncing) {
       rememberSearch(debouncedQuery);
     }
   }, [debouncedQuery, isDebouncing, rememberSearch]);
 
-  // Select a recent or trending search.
   const selectSearch = useCallback(
     (value: string) => {
       rememberSearch(value);
       setQuery(value);
       setDebouncedQuery(value.trim());
       setIsDebouncing(false);
-      (inputRef.current as any)?.focus();
+      inputRef.current?.focus();
     },
     [rememberSearch],
   );
 
-  // Clear search input and return to discovery.
   const clearSearch = useCallback(() => {
     setQuery("");
     setDebouncedQuery("");
     setCategory("All");
     setIsDebouncing(false);
-    (inputRef.current as any)?.focus();
+    inputRef.current?.focus();
   }, []);
 
-  // Render a song result.
-  const renderSong = useCallback(
-    ({
-      item,
-      index,
-      songResults,
-    }: {
-      item: SearchItem;
-      index: number;
-      songResults: SearchItem[];
-    }) => (
-      <SongSmallCard
-        isActive={activeMediaId === item.id}
-        title={getItemName(item)}
-        image={getItemImage(item) as any}
-        number={index + 1}
-        song={item}
-        onPress={() => {
-          Keyboard.dismiss();
-
-          rememberSearch(debouncedQuery || getItemName(item));
-
-          void handleSongPlay(index, songResults, true);
-        }}
-      />
-    ),
-    [activeMediaId, debouncedQuery, rememberSearch],
-  );
-
-  // Render an album or playlist result.
-  const renderCollection = useCallback(
-    ({
-      item,
-      index,
-      collectionType,
-    }: {
-      item: SearchItem;
-      index: number;
-      collectionType: "album" | "playlist";
-    }) => {
-      const name = getItemName(item);
-      const image = getItemImage(item);
-      const id = item.id ?? item._id;
-      const isAlbum = collectionType === "album";
-
-      return (
-        <Pressable
-          onPress={() => {
-            rememberSearch(debouncedQuery || name);
-
-            router.push({
-              pathname: "/(drawer)/(tabs)/search/song",
-              params: {
-                id,
-                isAlbum: isAlbum ? 1 : 0,
-              },
-            });
-          }}
-        >
-          <View style={styles.collectionRow}>
-            <View style={styles.collectionArtwork}>
-              {image ? (
-                <Image
-                  source={{ uri: image }}
-                  style={styles.collectionImage}
-                  resizeMode="cover"
-                />
-              ) : (
-                <Ionicons
-                  name={isAlbum ? "disc-outline" : "list-outline"}
-                  size={r.ms(25)}
-                  color={Theme.colors.primary}
-                />
-              )}
-            </View>
-
-            <View style={styles.collectionInfo}>
-              <Text numberOfLines={1} style={styles.collectionTitle}>
-                {name}
-              </Text>
-
-              <Text numberOfLines={1} style={styles.collectionSubtitle}>
-                {isAlbum ? "Album" : "Playlist"}
-              </Text>
-            </View>
-
-            <Text style={styles.collectionNumber}>
-              {String(index + 1).padStart(2, "0")}
-            </Text>
-          </View>
-        </Pressable>
-      );
-    },
-    [styles, r, Theme, router, rememberSearch, debouncedQuery],
-  );
-
-  // Discovery screen: recent and trending searches.
-  const renderDiscovery = useCallback(
-    () => (
-      <View style={styles.discoveryContent}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>RECENT SEARCHES</Text>
-
-          {recentSearches.length > 0 && (
-            <Pressable onPress={() => setRecentSearches([])} hitSlop={8}>
-              <Text style={styles.clearText}>Clear</Text>
-            </Pressable>
-          )}
-        </View>
-
-        {recentSearches.map((item) => (
-          <Pressable
-            key={item}
-            onPress={() => selectSearch(item)}
-            style={({ pressed }) => [
-              styles.recentItem,
-              pressed && styles.pressed,
-            ]}
-          >
-            <View style={styles.recentIcon}>
-              <Ionicons
-                name="time-outline"
-                size={r.ms(17)}
-                color={Theme.colors.text}
-              />
-            </View>
-
-            <Text numberOfLines={1} style={styles.recentText}>
-              {item}
-            </Text>
-
-            <Ionicons
-              name="arrow-back"
-              size={r.ms(18)}
-              color={Theme.colors.text}
-            />
-          </Pressable>
-        ))}
-
-        <View style={[styles.sectionHeader, styles.trendingHeader]}>
-          <View style={styles.trendingTitleRow}>
-            <Ionicons
-              name="trending-up"
-              size={r.ms(15)}
-              color={Theme.colors.primary}
-            />
-
-            <Text style={styles.sectionTitle}>TRENDING SEARCHES</Text>
-          </View>
-        </View>
-
-        <View style={styles.trendingGrid}>
-          {TRENDING.map((item, index) => (
-            <Pressable
-              key={item}
-              onPress={() => selectSearch(item)}
-              style={({ pressed }) => [
-                styles.trendingCard,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View style={styles.trendingNumber}>
-                <Text style={styles.trendingNumberText}>0{index + 1}</Text>
-              </View>
-
-              <Text numberOfLines={2} style={styles.trendingText}>
-                {item}
-              </Text>
-
-              <Ionicons
-                name="open-outline"
-                size={r.ms(16)}
-                color={Theme.colors.primary}
-              />
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.discoveryFooter}>
-          <Ionicons
-            name="musical-notes-outline"
-            size={r.ms(16)}
-            color={Theme.colors.primary}
-          />
-
-          <Text style={styles.footerText}>Your next favorite is waiting.</Text>
-        </View>
-      </View>
-    ),
-    [recentSearches, selectSearch, styles, r, Theme],
-  );
-
-  // Results section header.
-  const renderResultsHeader = useCallback(
-    () => (
-      <View style={styles.resultsHeader}>
-        <View>
-          <Text style={styles.resultsTitle}>
-            {isDebouncing
-              ? "Finding your sound..."
-              : `Search ${category.toLowerCase()}`}
-          </Text>
-
-          <Text style={styles.resultsSubtitle}>
-            {isDebouncing
-              ? "Updating results"
-              : `${results.length} ${
-                  results.length === 1 ? "match" : "matches"
-                } found`}
-          </Text>
-        </View>
-
-        {(isDebouncing || isFirstPageLoading) && (
-          <ActivityIndicator color={Theme.colors.primary} size="small" />
-        )}
-      </View>
-    ),
-    [category, isDebouncing, isFirstPageLoading, results.length, styles, Theme],
-  );
-
-  // Empty and loading states.
-  const renderEmptyResults = useCallback(
-    () => (
-      <View style={styles.emptyState}>
-        {isFirstPageLoading ? (
-          <>
-            <ActivityIndicator size="large" color={Theme.colors.primary} />
-
-            <Text style={styles.emptyTitle}>
-              Loading {category.toLowerCase()}...
-            </Text>
-
-            <Text style={styles.emptyDescription}>
-              Please wait while we find your results.
-            </Text>
-          </>
-        ) : (
-          <>
-            <View style={styles.emptyIcon}>
-              <Ionicons
-                name="search-outline"
-                size={r.ms(30)}
-                color={Theme.colors.primary}
-              />
-            </View>
-
-            <Text style={styles.emptyTitle}>No results found</Text>
-
-            <Text style={styles.emptyDescription}>
-              We couldn't find {category.toLowerCase()} for
-              {' "'}
-              {debouncedQuery}
-              {'". '}
-              Try another search.
-            </Text>
-
-            <Pressable
-              onPress={clearSearch}
-              style={({ pressed }) => [
-                styles.resetButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.resetButtonText}>Explore music</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
-    ),
-    [
-      isFirstPageLoading,
-      category,
-      Theme,
-      debouncedQuery,
-      clearSearch,
-      styles,
-      r,
-    ],
-  );
-
-  // Build rows for SectionList.
-  const rows = useMemo<SearchRow[]>(() => {
-    if (!showResults) {
-      return [
-        {
-          type: "discovery",
-          id: "discovery",
-        },
-      ];
-    }
-
-    const searchRows: SearchRow[] = [
-      {
-        type: "results-header",
-        id: "results-header",
-      },
-    ];
-
-    if (isFirstPageLoading && results.length === 0) {
-      searchRows.push({
-        type: "empty",
-        id: "loading",
-      });
-
-      return searchRows;
-    }
-
-    if (results.length > 0) {
-      searchRows.push(
-        ...results.map((result, index) => {
-          const item = result.item;
-
-          const id = String(
-            item.id ?? item._id ?? `${getItemName(item)}-${index}`,
-          );
-
-          if (result.kind === "song") {
-            return {
-              type: "song" as const,
-              id: `song-${id}`,
-              song: item,
-            };
-          }
-
-          return {
-            type: "collection" as const,
-            id: `${result.kind}-${id}`,
-            item,
-            collectionType: result.kind,
-          };
-        }),
-      );
-    } else if (!anyFetching) {
-      searchRows.push({
-        type: "empty",
-        id: "empty",
-      });
-    }
-
-    return searchRows;
-  }, [showResults, results, isFirstPageLoading, anyFetching]);
-
-  // Render each row type.
-  const renderRow = useCallback(
-    ({ item, index }: { item: SearchRow; index: number }) => {
-      switch (item.type) {
-        case "discovery":
-          return renderDiscovery();
-
-        case "results-header":
-          return renderResultsHeader();
-
-        case "empty":
-          return renderEmptyResults();
-
-        case "song": {
-          const songRows = rows.filter(
-            (row): row is Extract<SearchRow, { type: "song" }> =>
-              row.type === "song",
-          );
-
-          const songIndex = songRows.findIndex((row) => row.id === item.id);
-
-          const songResults = songRows.map((row) => row.song);
-
-          return renderSong({
-            item: item.song,
-            index: Math.max(songIndex, 0),
-            songResults,
-          });
-        }
-
-        case "collection":
-          return renderCollection({
-            item: item.item,
-            collectionType: item.collectionType,
-            index: rows
-              .slice(1, index)
-              .filter((row) => row.type === "collection").length,
-          });
-
-        default:
-          return null;
-      }
-    },
-    [
-      rows,
-      renderDiscovery,
-      renderResultsHeader,
-      renderEmptyResults,
-      renderSong,
-      renderCollection,
-    ],
-  );
-
-  // Search bar and category tabs.
-  const renderStickyHeader = useCallback(
-    () => (
-      <View style={styles.stickyArea}>
-        <View style={styles.searchBar}>
-          <Ionicons
-            name="search-outline"
-            size={r.ms(21)}
-            color={Theme.colors.primary}
-          />
-
-          <TextInput
-            ref={inputRef as any}
-            value={query}
-            onChangeText={handleSearch}
-            placeholder="Songs, artists, albums..."
-            placeholderTextColor={Theme.colors.neutral400}
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoCorrect={false}
-            selectionColor={Theme.colors.primary}
-            style={styles.input}
-            accessibilityLabel="Search music"
-          />
-
-          {isDebouncing ? (
-            <ActivityIndicator size="small" color={Theme.colors.primary} />
-          ) : query.length > 0 ? (
-            <Pressable onPress={clearSearch} hitSlop={10}>
-              <Ionicons
-                name="close-circle"
-                size={r.ms(20)}
-                color={Theme.colors.neutral400}
-              />
-            </Pressable>
-          ) : (
-            <Ionicons
-              name="options-outline"
-              size={r.ms(20)}
-              color={Theme.colors.text}
-            />
-          )}
-        </View>
-
-        <View style={styles.categorySection}>
-          <FlatList
-            horizontal
-            data={[...CATEGORIES]}
-            keyExtractor={(item) => item}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categoryList}
-            keyboardShouldPersistTaps="handled"
-            renderItem={({ item }) => {
-              const active = category === item;
-
-              return (
-                <Pressable
-                  onPress={() => setCategory(item)}
-                  style={({ pressed }) => [
-                    styles.categoryChip,
-                    active && styles.categoryChipActive,
-                    pressed && styles.categoryPressed,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.categoryText,
-                      active && styles.categoryTextActive,
-                    ]}
-                  >
-                    {item}
-                  </Text>
-                </Pressable>
-              );
-            }}
-          />
-        </View>
-      </View>
-    ),
-    [
-      styles,
-      r,
-      Theme,
-      query,
-      handleSearch,
-      isDebouncing,
-      clearSearch,
-      category,
-    ],
-  );
-
-  // Pagination for the selected category.
   const handleLoadMore = useCallback(() => {
-    if (!showResults) {
-      return;
-    }
+    if (!showResults) return;
 
     if (category === "All") {
       if (songsQuery.hasNextPage && !songsQuery.isFetching) {
         void songsQuery.fetchNextPage();
       }
-
       if (albumsQuery.hasNextPage && !albumsQuery.isFetching) {
         void albumsQuery.fetchNextPage();
       }
-
       if (playlistsQuery.hasNextPage && !playlistsQuery.isFetching) {
         void playlistsQuery.fetchNextPage();
       }
-
       return;
     }
 
@@ -850,10 +399,184 @@ export default function SearchScreen() {
     activeQuery,
   ]);
 
+  const isCollectionTab = category === "Albums" || category === "Playlists";
+  const activeNumColumns = isCollectionTab
+    ? collectionColumns
+    : category === "Songs" && isLargeScreen
+      ? 2
+      : 1;
+
+  const displayRows = useMemo<DisplayResultRow[]>(() => {
+    if (category === "All") {
+      const songRows: DisplayResultRow[] = songs.map(
+        (item: SearchItem, idx: number) => ({
+          rowType: "song",
+          id: `song-${String(item.id ?? item._id ?? idx)}`,
+          item,
+        }),
+      );
+
+      const allCollections = [
+        ...albums.map((item: SearchItem) => ({
+          kind: "album" as const,
+          item,
+        })),
+        ...playlists.map((item: SearchItem) => ({
+          kind: "playlist" as const,
+          item,
+        })),
+      ];
+
+      const groupedCollections: DisplayResultRow[] = [];
+      for (let i = 0; i < allCollections.length; i += collectionColumns) {
+        const chunk = allCollections.slice(i, i + collectionColumns);
+        groupedCollections.push({
+          rowType: "collection-group",
+          id: `col-group-${i}`,
+          items: chunk,
+        });
+      }
+
+      return [...songRows, ...groupedCollections];
+    }
+
+    return results.map((res, idx) => {
+      const id = String(res.item.id ?? res.item._id ?? idx);
+      if (res.kind === "song") {
+        return { rowType: "song", id: `song-${id}`, item: res.item };
+      }
+      return {
+        rowType: "collection",
+        id: `${res.kind}-${id}`,
+        kind: res.kind,
+        item: res.item,
+      };
+    });
+  }, [category, songs, albums, playlists, collectionColumns, results]);
+
+  const renderCollectionCard = useCallback(
+    (
+      item: SearchItem,
+      collectionKind: "album" | "playlist",
+      key?: string,
+    ) => {
+      const name = getItemName(item);
+      const image = getItemImage(item);
+      const id = item.id ?? item._id;
+      const isAlbum = collectionKind === "album";
+
+      return (
+        <Pressable
+          key={key}
+          onPress={() => {
+            rememberSearch(debouncedQuery || name);
+            router.push({
+              pathname: "/(drawer)/(tabs)/search/song",
+              params: {
+                id,
+                isAlbum: isAlbum ? 1 : 0,
+              },
+            });
+          }}
+          style={({ pressed }) => [
+            styles.resultCell,
+            styles.collectionCard,
+            pressed && styles.pressed,
+          ]}
+        >
+          <View style={styles.collectionArtwork}>
+            {image ? (
+              <Image
+                source={{ uri: image }}
+                style={styles.collectionImage}
+                resizeMode="cover"
+              />
+            ) : isAlbum ? (
+              <Disc3 size={20} color={Theme.colors.primary} />
+            ) : (
+              <ListMusic size={20} color={Theme.colors.primary} />
+            )}
+          </View>
+
+          <View style={styles.collectionInfo}>
+            <Text numberOfLines={1} style={styles.collectionTitle}>
+              {name}
+            </Text>
+            <View style={styles.collectionBadge}>
+              <Text style={styles.collectionBadgeText}>
+                {isAlbum ? "ALBUM" : "PLAYLIST"}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+      );
+    },
+    [styles, rememberSearch, debouncedQuery, router, Theme],
+  );
+
+  const renderResultItem = useCallback(
+    ({ item }: { item: DisplayResultRow }) => {
+      if (item.rowType === "song") {
+        const songIndex = Math.max(
+          songResultsOnly.findIndex((s) => s.id === item.item.id),
+          0,
+        );
+
+        return (
+          <View style={styles.resultCell}>
+            <SongSmallCard
+              isActive={activeMediaId === item.item.id}
+              title={getItemName(item.item)}
+              image={getItemImage(item.item) as any}
+              number={songIndex + 1}
+              song={item.item}
+              onPress={() => {
+                Keyboard.dismiss();
+                rememberSearch(debouncedQuery || getItemName(item.item));
+                void handleSongPlay(songIndex, songResultsOnly, true);
+              }}
+            />
+          </View>
+        );
+      }
+
+      if (item.rowType === "collection-group") {
+        const emptySlots = collectionColumns - item.items.length;
+        return (
+          <View style={styles.collectionGroupRow}>
+            {item.items.map((entry, idx) =>
+              renderCollectionCard(
+                entry.item,
+                entry.kind,
+                `${item.id}-${String(entry.item.id ?? entry.item._id ?? idx)}`,
+              ),
+            )}
+            {emptySlots > 0
+              ? Array.from({ length: emptySlots }).map((_, idx) => (
+                  <View key={`spacer-${idx}`} style={styles.resultCell} />
+                ))
+              : null}
+          </View>
+        );
+      }
+
+      return renderCollectionCard(item.item, item.kind);
+    },
+    [
+      styles,
+      songResultsOnly,
+      activeMediaId,
+      rememberSearch,
+      debouncedQuery,
+      collectionColumns,
+      renderCollectionCard,
+    ],
+  );
+
   return (
     <Container
       style={{
-        maxWidth: "100%",
+        maxWidth: isLargeScreen ? 1200 : "100%",
         backgroundColor: Theme.colors.background,
       }}
       insetStyle={{
@@ -863,450 +586,523 @@ export default function SearchScreen() {
     >
       <NowPlayingBackground />
 
-      <View style={styles.container}>
-        <SectionList<SearchRow>
-          sections={[
-            {
-              key: "search",
-              data: rows,
-            },
-          ]}
-          keyExtractor={(item, index) => `${item.id}-${index}`}
-          renderItem={renderRow}
-          renderSectionHeader={renderStickyHeader}
-          stickySectionHeadersEnabled
-          ListHeaderComponent={
-            <View style={styles.header}>
-              <View style={styles.headingRow}>
-                <Text style={styles.heading}>Search</Text>
-
-                <View style={styles.titleDot} />
-              </View>
-
-              <Text style={styles.headerSubtitle}>
-                Find your next favorite sound.
-              </Text>
+      <View style={styles.screen}>
+        {/* Pinned Search Header (eyebrow collapses & heading shrinks on scroll; search bar stays fixed) */}
+        <View style={styles.headerContainer}>
+          <View style={styles.headerTopRow}>
+            <View style={styles.titleBlock}>
+              <Animated.View
+                style={[
+                  styles.eyebrowPill,
+                  {
+                    opacity: eyebrowOpacity,
+                    maxHeight: eyebrowMaxHeight,
+                    marginBottom: eyebrowMarginBottom,
+                    overflow: "hidden",
+                  },
+                ]}
+              >
+                <View style={styles.eyebrowDot} />
+                <Text style={styles.eyebrowText}>RIFFLY SEARCH</Text>
+              </Animated.View>
+              <Animated.Text
+                style={[styles.heading, { fontSize: headingFontSize }]}
+              >
+                Search<Text style={styles.dot}>.</Text>
+              </Animated.Text>
             </View>
-          }
-          ListFooterComponent={
-            category === "All" ? (
-              songsQuery.isFetchingNextPage ||
-              albumsQuery.isFetchingNextPage ||
-              playlistsQuery.isFetchingNextPage ? (
+
+            <View style={styles.searchBar}>
+              <Search size={18} color={Theme.colors.primary} />
+
+              <TextInput
+                ref={inputRef}
+                value={query}
+                onChangeText={handleSearch}
+                placeholder="Songs, artists, albums, playlists..."
+                placeholderTextColor={withOpacity(Theme.colors.text, 0.45)}
+                returnKeyType="search"
+                autoCapitalize="none"
+                autoCorrect={false}
+                selectionColor={Theme.colors.primary}
+                style={styles.input}
+                accessibilityLabel="Search music"
+              />
+
+              {isDebouncing ? (
+                <ActivityIndicator size="small" color={Theme.colors.primary} />
+              ) : query.length > 0 ? (
+                <Pressable onPress={clearSearch} hitSlop={10}>
+                  <View style={styles.clearIconWrap}>
+                    <X size={14} color={Theme.colors.background} />
+                  </View>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Body: Discovery vs Results (category tabs scroll with content) */}
+        {!showResults ? (
+          <Animated.ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+          >
+            <View style={styles.categoryWrapDiscovery}>
+              {CATEGORIES.map((item) => {
+                const active = category === item;
+                return (
+                  <Pressable
+                    key={item}
+                    onPress={() => setCategory(item)}
+                    style={({ pressed }) => [
+                      styles.categoryChip,
+                      active && styles.categoryChipActive,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryText,
+                        active && styles.categoryTextActive,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <MemoizedSearchDiscovery
+              recentSearches={recentSearches}
+              onSelectSearch={selectSearch}
+              onClearRecent={() => setRecentSearches([])}
+            />
+          </Animated.ScrollView>
+        ) : (
+          <Animated.FlatList<DisplayResultRow>
+            key={`search-${category}-${activeNumColumns}`}
+            data={displayRows}
+            numColumns={activeNumColumns}
+            columnWrapperStyle={
+              activeNumColumns > 1 ? styles.columnWrapper : undefined
+            }
+            keyExtractor={(item) => item.id}
+            renderItem={renderResultItem}
+            contentContainerStyle={styles.resultsContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.4}
+            ListHeaderComponent={
+              <View style={styles.resultsHeaderBlock}>
+                <View style={styles.categoryWrapResults}>
+                  {CATEGORIES.map((item) => {
+                    const active = category === item;
+                    return (
+                      <Pressable
+                        key={item}
+                        onPress={() => setCategory(item)}
+                        style={({ pressed }) => [
+                          styles.categoryChip,
+                          active && styles.categoryChipActive,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.categoryText,
+                            active && styles.categoryTextActive,
+                          ]}
+                        >
+                          {item}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.resultsHeader}>
+                  <View>
+                    <Text style={styles.resultsTitle}>
+                      {isDebouncing
+                        ? "Finding your sound..."
+                        : `${category} results`}
+                    </Text>
+                    <Text style={styles.resultsSubtitle}>
+                      {isDebouncing
+                        ? "Updating matches"
+                        : `${results.length} ${
+                            results.length === 1 ? "match" : "matches"
+                          } for "${debouncedQuery}"`}
+                    </Text>
+                  </View>
+
+                  {(isDebouncing || isFirstPageLoading) && (
+                    <ActivityIndicator
+                      color={Theme.colors.primary}
+                      size="small"
+                    />
+                  )}
+                </View>
+              </View>
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                {isFirstPageLoading ? (
+                  <>
+                    <ActivityIndicator
+                      size="large"
+                      color={Theme.colors.primary}
+                    />
+                    <Text style={styles.emptyTitle}>
+                      Loading {category.toLowerCase()}...
+                    </Text>
+                    <Text style={styles.emptyDescription}>
+                      Please wait while we find your results.
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.emptyIcon}>
+                      <Search size={26} color={Theme.colors.primary} />
+                    </View>
+                    <Text style={styles.emptyTitle}>No results found</Text>
+                    <Text style={styles.emptyDescription}>
+                      We couldn't find {category.toLowerCase()} for "
+                      {debouncedQuery}". Try another search.
+                    </Text>
+                    <Pressable
+                      onPress={clearSearch}
+                      style={({ pressed }) => [
+                        styles.resetButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.resetButtonText}>Explore music</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            }
+            ListFooterComponent={
+              isFetchingNextPage ? (
                 <View style={styles.listFooter}>
                   <ActivityIndicator color={Theme.colors.primary} />
-
                   <Text style={styles.footerLoadingText}>Loading more...</Text>
                 </View>
-              ) : null
-            ) : activeQuery?.isFetchingNextPage ? (
-              <View style={styles.listFooter}>
-                <ActivityIndicator color={Theme.colors.primary} />
-
-                <Text style={styles.footerLoadingText}>Loading more...</Text>
-              </View>
-            ) : (
-              (null as any)
-            )
-          }
-          onScrollBeginDrag={Keyboard.dismiss}
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.5}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-          initialNumToRender={8}
-          windowSize={7}
-          removeClippedSubviews
-          extraData={{
-            activeMediaId,
-            category,
-            isDebouncing,
-            isFirstPageLoading,
-          }}
-        />
+              ) : undefined
+            }
+          />
+        )}
       </View>
     </Container>
   );
 }
 
-const useStyles = () => {
+const useStyles = (isLargeScreen: boolean) => {
   const { Theme } = useTheme();
-  const r = useResponsive();
 
-  const primary = Theme.colors.primary;
-  const background = Theme.colors.background;
-  const text = Theme.colors.text;
-  const border = Theme.styles.Card.borderColor;
-  const cardBackground = Theme.styles.Card.backgroundColor;
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        screen: {
+          flex: 1,
+        },
 
-  const primarySurface = `${primary}15`;
-  const primaryBorder = `${primary}30`;
+        headerContainer: {
+          paddingHorizontal: isLargeScreen ? 16 : 10,
+          paddingTop: 10,
+          paddingBottom: 10,
+          gap: 12,
+        },
 
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-      minHeight: 0,
-      backgroundColor: "transparent",
-      paddingBottom: r.ms(4),
-      paddingHorizontal: r.ms(6),
-    },
+        headerTopRow: {
+          flexDirection: isLargeScreen ? "row" : "column",
+          alignItems: isLargeScreen ? "flex-end" : "stretch",
+          justifyContent: "space-between",
+          gap: isLargeScreen ? 24 : 14,
+        },
 
-    header: {
-      paddingBottom: r.ms(8),
-      flexShrink: 0,
-    },
+        titleBlock: {
+          gap: 0,
+        },
 
-    headingRow: {
-      flexDirection: "row",
-      alignItems: "center",
-    },
+        eyebrowPill: {
+          flexDirection: "row",
+          alignItems: "center",
+          alignSelf: "flex-start",
+          gap: 6,
+          paddingHorizontal: 10,
+          paddingVertical: 4,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.14),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.25),
+        },
 
-    heading: {
-      fontSize: r.ms(27),
-      lineHeight: r.ms(33),
-      fontWeight: "800",
-      letterSpacing: -0.8,
-      color: text,
-    },
+        eyebrowDot: {
+          width: 6,
+          height: 6,
+          borderRadius: 999,
+          backgroundColor: Theme.colors.primary,
+        },
 
-    titleDot: {
-      width: r.ms(6),
-      height: r.ms(6),
-      borderRadius: r.ms(3),
-      backgroundColor: primary,
-      marginLeft: r.ms(5),
-      marginTop: r.ms(12),
-    },
+        eyebrowText: {
+          fontSize: 10,
+          fontWeight: "700",
+          letterSpacing: 1.2,
+          color: Theme.colors.primary,
+        },
 
-    headerSubtitle: {
-      marginTop: r.ms(4),
-      fontSize: r.ms(11),
-      color: text,
-      opacity: 0.7,
-    },
+        heading: {
+          fontSize: isLargeScreen ? 32 : 28,
+          fontWeight: "800",
+          letterSpacing: -0.6,
+          color: Theme.colors.text,
+        },
 
-    stickyArea: {
-      flexShrink: 0,
-      zIndex: 10,
-      backgroundColor: withOpacity(background, 0.65),
-      padding: r.ms(6),
-      borderRadius: r.ms(8),
-    },
+        dot: {
+          color: Theme.colors.primary,
+        },
 
-    searchBar: {
-      minHeight: r.ms(52),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: r.ms(11),
-      paddingHorizontal: r.ms(15),
-      borderRadius: r.ms(10),
-      backgroundColor: withOpacity(background, 0.85),
-      borderWidth: 1,
-      borderColor: border,
-    },
+        searchBar: {
+          flex: isLargeScreen ? 1 : undefined,
+          maxWidth: isLargeScreen ? 560 : undefined,
+          minHeight: 50,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          paddingHorizontal: 16,
+          borderRadius: 16,
+          backgroundColor: withOpacity(Theme.colors.text, 0.05),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.12),
+        },
 
-    input: {
-      flex: 1,
-      minWidth: 0,
-      paddingVertical: r.ms(12),
-      fontSize: r.ms(12),
-      color: text,
-    },
+        input: {
+          flex: 1,
+          fontSize: 15,
+          color: Theme.colors.text,
+          paddingVertical: 10,
+        },
 
-    categorySection: {
-      marginTop: r.ms(12),
-      marginBottom: r.ms(8),
-    },
+        clearIconWrap: {
+          width: 22,
+          height: 22,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.text, 0.5),
+          alignItems: "center",
+          justifyContent: "center",
+        },
 
-    categoryList: {
-      gap: r.ms(9),
-    },
+        categoryWrapDiscovery: {
+          paddingHorizontal: isLargeScreen ? 16 : 10,
+          paddingTop: 2,
+          paddingBottom: 6,
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 8,
+        },
 
-    categoryChip: {
-      minHeight: r.ms(34),
-      paddingHorizontal: r.ms(14),
-      borderRadius: r.ms(10),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: withOpacity(background, 0.85),
-      borderWidth: 1,
-      borderColor: border,
-    },
+        resultsHeaderBlock: {
+          gap: 10,
+        },
 
-    categoryChipActive: {
-      backgroundColor: primary,
-      borderColor: primary,
-    },
+        categoryWrapResults: {
+          paddingTop: 2,
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 8,
+        },
 
-    categoryPressed: {
-      opacity: 0.7,
-      transform: [{ scale: 0.97 }],
-    },
+        categoryChip: {
+          paddingHorizontal: 15,
+          paddingVertical: 8,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.text, 0.05),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.1),
+        },
 
-    categoryText: {
-      fontSize: r.ms(11),
-      fontWeight: "600",
-      color: text,
-    },
+        categoryChipActive: {
+          backgroundColor: Theme.colors.primary,
+          borderColor: Theme.colors.primary,
+        },
 
-    categoryTextActive: {
-      color: background,
-    },
+        categoryText: {
+          fontSize: 13,
+          fontWeight: "600",
+          color: withOpacity(Theme.colors.text, 0.8),
+        },
 
-    scrollContent: {
-      paddingTop: r.ms(12),
-      paddingBottom: r.ms(130),
-      flexGrow: 1,
-    },
+        categoryTextActive: {
+          color: Theme.colors.background,
+          fontWeight: "700",
+        },
 
-    discoveryContent: {
-      marginTop: r.ms(8),
-      paddingBottom: r.ms(20),
-    },
+        // Results
+        resultsContent: {
+          paddingHorizontal: isLargeScreen ? 16 : 10,
+          paddingBottom: 120,
+          gap: 8,
+        },
 
-    sectionHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: r.ms(10),
-    },
+        columnWrapper: {
+          gap: 8,
+        },
 
-    sectionTitle: {
-      fontSize: r.ms(10),
-      fontWeight: "800",
-      letterSpacing: 1.1,
-      color: text,
-    },
+        resultsHeader: {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingVertical: 6,
+        },
 
-    clearText: {
-      fontSize: r.ms(11),
-      fontWeight: "600",
-      color: primary,
-    },
+        resultsTitle: {
+          fontSize: 17,
+          fontWeight: "800",
+          color: Theme.colors.text,
+        },
 
-    recentItem: {
-      minHeight: r.ms(45),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: r.ms(11),
-      borderRadius: r.ms(10),
-    },
+        resultsSubtitle: {
+          fontSize: 12,
+          color: withOpacity(Theme.colors.text, 0.6),
+          marginTop: 2,
+        },
 
-    recentIcon: {
-      width: r.ms(32),
-      height: r.ms(32),
-      borderRadius: r.ms(10),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: withOpacity(background, 0.7),
-    },
+        resultCell: {
+          flex: 1,
+        },
 
-    recentText: {
-      flex: 1,
-      fontSize: r.ms(12),
-      fontWeight: "500",
-      color: text,
-    },
+        collectionGroupRow: {
+          flexDirection: "row",
+          gap: 8,
+        },
 
-    trendingHeader: {
-      marginTop: r.ms(27),
-      marginBottom: r.ms(13),
-    },
+        collectionCard: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          padding: 8,
+          borderRadius: 14,
+          backgroundColor: withOpacity(Theme.colors.text, 0.04),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.text, 0.08),
+        },
 
-    trendingTitleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: r.ms(7),
-    },
+        collectionArtwork: {
+          width: 42,
+          height: 42,
+          borderRadius: 10,
+          overflow: "hidden",
+          backgroundColor: withOpacity(Theme.colors.primary, 0.12),
+          alignItems: "center",
+          justifyContent: "center",
+        },
 
-    trendingGrid: {
-      gap: r.ms(9),
-    },
+        collectionImage: {
+          width: "100%",
+          height: "100%",
+        },
 
-    trendingCard: {
-      minHeight: r.ms(60),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: r.ms(12),
-      paddingHorizontal: r.ms(13),
-      paddingVertical: r.ms(10),
-      borderRadius: r.ms(13),
-      backgroundColor: withOpacity(background, 0.7),
+        collectionInfo: {
+          flex: 1,
+          gap: 4,
+          alignItems: "flex-start",
+        },
 
-      borderWidth: 1,
-      borderColor: border,
-    },
+        collectionTitle: {
+          fontSize: 14,
+          fontWeight: "700",
+          color: Theme.colors.text,
+        },
 
-    trendingNumber: {
-      width: r.ms(31),
-      height: r.ms(31),
-      borderRadius: r.ms(9),
-      backgroundColor: primarySurface,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+        collectionBadge: {
+          paddingHorizontal: 8,
+          paddingVertical: 2,
+          borderRadius: 999,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.14),
+        },
 
-    trendingNumberText: {
-      color: primary,
-      fontSize: r.ms(10),
-      fontWeight: "800",
-    },
+        collectionBadgeText: {
+          fontSize: 9,
+          fontWeight: "800",
+          letterSpacing: 0.8,
+          color: Theme.colors.primary,
+        },
 
-    trendingText: {
-      flex: 1,
-      fontSize: r.ms(12),
-      fontWeight: "600",
-      color: text,
-    },
+        emptyState: {
+          alignItems: "center",
+          justifyContent: "center",
+          paddingVertical: 56,
+          paddingHorizontal: 24,
+          gap: 10,
+        },
 
-    discoveryFooter: {
-      marginTop: r.ms(28),
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: r.ms(7),
-      opacity: 0.8,
-    },
+        emptyIcon: {
+          width: 58,
+          height: 58,
+          borderRadius: 18,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.14),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.25),
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 4,
+        },
 
-    footerText: {
-      fontSize: r.ms(10),
-      color: text,
-    },
+        emptyTitle: {
+          fontSize: 18,
+          fontWeight: "800",
+          color: Theme.colors.text,
+          textAlign: "center",
+        },
 
-    resultsHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      marginBottom: r.ms(12),
-    },
+        emptyDescription: {
+          fontSize: 13,
+          lineHeight: 20,
+          color: withOpacity(Theme.colors.text, 0.65),
+          textAlign: "center",
+          maxWidth: 340,
+        },
 
-    resultsTitle: {
-      fontSize: r.ms(15),
-      fontWeight: "800",
-      color: text,
-    },
+        resetButton: {
+          marginTop: 8,
+          paddingHorizontal: 18,
+          paddingVertical: 10,
+          borderRadius: 999,
+          backgroundColor: Theme.colors.primary,
+        },
 
-    resultsSubtitle: {
-      marginTop: r.ms(3),
-      fontSize: r.ms(10),
-      color: text,
-      opacity: 0.65,
-    },
+        resetButtonText: {
+          fontSize: 13,
+          fontWeight: "700",
+          color: Theme.colors.background,
+        },
 
-    listFooter: {
-      paddingVertical: r.ms(16),
-      alignItems: "center",
-      gap: r.ms(8),
-    },
+        listFooter: {
+          paddingVertical: 18,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+        },
 
-    footerLoadingText: {
-      fontSize: r.ms(10),
-      color: text,
-      opacity: 0.7,
-    },
+        footerLoadingText: {
+          fontSize: 13,
+          color: withOpacity(Theme.colors.text, 0.65),
+        },
 
-    emptyState: {
-      minHeight: r.ms(270),
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: r.ms(20),
-    },
-
-    emptyIcon: {
-      width: r.ms(68),
-      height: r.ms(68),
-      borderRadius: r.ms(23),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: primarySurface,
-      borderWidth: 1,
-      borderColor: primaryBorder,
-    },
-
-    emptyTitle: {
-      marginTop: r.ms(17),
-      fontSize: r.ms(17),
-      fontWeight: "800",
-      color: text,
-      textAlign: "center",
-    },
-
-    emptyDescription: {
-      marginTop: r.ms(8),
-      fontSize: r.ms(11),
-      lineHeight: r.ms(17),
-      textAlign: "center",
-      color: text,
-      opacity: 0.7,
-    },
-
-    resetButton: {
-      marginTop: r.ms(19),
-      paddingHorizontal: r.ms(17),
-      paddingVertical: r.ms(10),
-      borderRadius: r.ms(11),
-      backgroundColor: primary,
-    },
-
-    resetButtonText: {
-      fontSize: r.ms(11),
-      fontWeight: "700",
-      color: background,
-    },
-
-    pressed: {
-      opacity: 0.72,
-    },
-
-    collectionRow: {
-      minHeight: r.ms(66),
-      flexDirection: "row",
-      alignItems: "center",
-      gap: r.ms(12),
-      paddingVertical: r.ms(7),
-    },
-
-    collectionArtwork: {
-      width: r.ms(52),
-      height: r.ms(52),
-      borderRadius: r.ms(10),
-      backgroundColor: withOpacity(background, 0.7),
-
-      borderWidth: 1,
-      borderColor: border,
-      alignItems: "center",
-      justifyContent: "center",
-      overflow: "hidden",
-    },
-
-    collectionImage: {
-      width: "100%",
-      height: "100%",
-    },
-
-    collectionInfo: {
-      flex: 1,
-      minWidth: 0,
-      gap: r.ms(4),
-    },
-
-    collectionTitle: {
-      fontSize: r.ms(12),
-      fontWeight: "700",
-      color: text,
-    },
-
-    collectionSubtitle: {
-      fontSize: r.ms(10),
-      color: text,
-      opacity: 0.65,
-    },
-
-    collectionNumber: {
-      fontSize: r.ms(10),
-      fontWeight: "700",
-      color: primary,
-    },
-  });
+        pressed: {
+          opacity: 0.84,
+        },
+      }),
+    [Theme, isLargeScreen],
+  );
 };
