@@ -79,24 +79,32 @@ function syncFromNative() {
   );
 }
 
+function applySavedAudioEffects() {
+  const settings = useSettingsStore.getState();
+  void AudioEffects.setEqualizer(
+    settings.equalizerEnabled,
+    settings.equalizerBands,
+  );
+  void AudioEffects.setReverb(settings.reverbPercent);
+}
+
 function registerListeners() {
   if (listenersRegistered) return;
   listenersRegistered = true;
 
   TrackPlayer.addEventListener(Event.IsPlayingChanged, ({ playing }) => {
     usePlayerStore.getState().setPlayback(playing);
+    if (playing) {
+      applySavedAudioEffects();
+      setTimeout(applySavedAudioEffects, 350);
+    }
   });
 
   TrackPlayer.addEventListener(Event.PlaybackStateChanged, ({ state }) => {
     const playing = TrackPlayer.isPlaying();
     usePlayerStore.getState().setPlayback(playing, String(state));
     if (playing) {
-      const settings = useSettingsStore.getState();
-      void AudioEffects.setEqualizer(
-        settings.equalizerEnabled,
-        settings.equalizerBands,
-      );
-      void AudioEffects.setReverb(settings.reverbPercent);
+      applySavedAudioEffects();
     }
   });
 
@@ -332,12 +340,7 @@ export const PlayerService = {
       usePlayerProgressStore.getState().reset();
 
       // Set the intended track before changing the native queue.
-      const settings = useSettingsStore.getState();
-      void AudioEffects.setEqualizer(
-        settings.equalizerEnabled,
-        settings.equalizerBands,
-      );
-      void AudioEffects.setReverb(settings.reverbPercent);
+      applySavedAudioEffects();
 
       // Set the native queue once, at the requested index.
       TrackPlayer.setMediaItems(items, index);
