@@ -1,135 +1,123 @@
 import { Container } from "@/components/container";
+import Loading from "@/components/loading";
 import NowPlayingBackground from "@/components/nowPlayingBackground";
 import { FadeTop } from "@/components/topFade";
 import { SafeSide } from "@/hooks/useInsetStyle";
-import { useTheme } from "@/themes/theme.context";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useResponsive } from "react-native-fluid-styles";
-import { MemoizedShowHorizontalPlaylist } from "./components/showHorizontalPlaylist";
-import { useMemo } from "react";
 import { useTrendingSongsQuery } from "@/shared/api/api.queries";
-import Loading from "@/components/loading";
+import { useTheme } from "@/themes/theme.context";
+import { useMemo, useState } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import {
+  HOME_CATEGORIES,
+  MemoizedHomeFilterBar,
+} from "./components/HomeFilterBar";
+import {
+  HOME_LARGE_BREAKPOINT,
+  MemoizedHomeHeroSection,
+} from "./components/HomeHeroSection";
+import { MemoizedShowHorizontalPlaylist } from "./components/showHorizontalPlaylist";
 import { MemoizedShowTrendingSongs } from "./components/showTrendingSong";
 
 export default function HomeScreen() {
-  const styles = useStyles();
-  const { isLoading } = useTrendingSongsQuery();
-  const insetSyles = useMemo(() => {
-    return { ...SafeSide, left: false, right: false };
-  }, [SafeSide]);
+  const { width } = useWindowDimensions();
+  const isLargeScreen = width >= HOME_LARGE_BREAKPOINT;
+  const styles = useStyles(isLargeScreen);
+  const { data: trendingData, isLoading } = useTrendingSongsQuery();
+  const [selectedCategory, setSelectedCategory] = useState("all");
+
+  const insetStyles = useMemo(
+    () => ({ ...SafeSide, left: false, right: false }),
+    [],
+  );
+
+  const heroTracks = useMemo(() => {
+    const hindi = trendingData?.hindi ?? [];
+    const punjabi = trendingData?.punjabi ?? [];
+    const haryanvi = trendingData?.haryanvi ?? [];
+    return [...hindi, ...punjabi, ...haryanvi];
+  }, [trendingData]);
+
+  const visiblePlaylists = useMemo(() => {
+    const playlistCategories = HOME_CATEGORIES.filter((c) => c.query);
+    if (selectedCategory === "all") {
+      return playlistCategories;
+    }
+    return playlistCategories.filter((c) => c.id === selectedCategory);
+  }, [selectedCategory]);
 
   return (
-    <View style={[styles.container]}>
+    <View style={styles.container}>
       <FadeTop />
       <NowPlayingBackground />
       <Loading loading={isLoading} />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <Container style={styles.maxContainer} insetStyle={insetSyles}>
-          {/* <MemoizedRifflyHero
-            onMoodSelect={(mood) => {
-              console.log("Selected mood:", mood);
-            }}
-            onGlobalRadioPress={() => {
-              console.log("Global Radio pressed");
-            }}
-          /> */}
+        <Container style={styles.maxContainer} insetStyle={insetStyles}>
+          <View style={styles.feed}>
+            <MemoizedHomeHeroSection tracks={heroTracks} />
 
-          <MemoizedShowTrendingSongs />
+            <MemoizedHomeFilterBar
+              selectedId={selectedCategory}
+              onSelect={setSelectedCategory}
+            />
 
-          {/* charts */}
+            {selectedCategory === "all" ? <MemoizedShowTrendingSongs /> : null}
 
-          <MemoizedShowHorizontalPlaylist
-            query="chart"
-            title="Chartbusters"
-            subTitle="Chartbusters of the year"
-          />
-
-          {/* romance */}
-          <MemoizedShowHorizontalPlaylist
-            query="romance"
-            title="Romance"
-            subTitle="Romantic Songs"
-          />
-
-          {/* party */}
-          <MemoizedShowHorizontalPlaylist
-            query="party"
-            title="Party"
-            subTitle="Party Songs"
-          />
-
-          {/* chill */}
-          <MemoizedShowHorizontalPlaylist
-            query="chill"
-            title="Chill"
-            subTitle="Chill Songs"
-          />
-
-          {/* sad */}
-          <MemoizedShowHorizontalPlaylist
-            query="sad"
-            title="Sad"
-            subTitle="Sad Songs"
-          />
-
-          {/* 1960s */}
-          <MemoizedShowHorizontalPlaylist
-            query="1960s"
-            title="1960s"
-            subTitle="Oldies"
-          />
-
-          {/* 1970s */}
-          <MemoizedShowHorizontalPlaylist
-            query="1970s"
-            title="1970s"
-            subTitle="Oldies"
-          />
-
-          {/* 1980s */}
-          <MemoizedShowHorizontalPlaylist
-            query="1980s"
-            title="1980s"
-            subTitle="Oldies"
-          />
-
-          {/* 1990s */}
-          <MemoizedShowHorizontalPlaylist
-            query="1990s"
-            title="1990s"
-            subTitle="Oldies"
-          />
-
-          {/* 2000s */}
-          <MemoizedShowHorizontalPlaylist
-            query="2000s"
-            title="2000s"
-            subTitle="Oldies"
-          />
+            <View style={styles.playlistStack}>
+              {visiblePlaylists.map((category) => (
+                <MemoizedShowHorizontalPlaylist
+                  key={category.id}
+                  query={category.query!}
+                  title={category.title!}
+                  subTitle={category.subTitle!}
+                  variant={category.variant}
+                  defaultExpanded={selectedCategory !== "all"}
+                />
+              ))}
+            </View>
+          </View>
         </Container>
       </ScrollView>
     </View>
   );
 }
 
-const useStyles = () => {
+const useStyles = (isLargeScreen: boolean) => {
   const { Theme } = useTheme();
-  const r = useResponsive();
 
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-      position: "relative",
-      backgroundColor: Theme.colors.background,
-    },
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        container: {
+          flex: 1,
+          position: "relative",
+          backgroundColor: Theme.colors.background,
+        },
 
-    maxContainer: {
-      maxWidth: "100%",
-    },
+        maxContainer: {
+          maxWidth: isLargeScreen ? 1280 : "100%",
+        },
 
-    scrollContent: {},
-  });
+        scrollContent: {
+          paddingBottom: 120,
+        },
+
+        feed: {
+          gap: isLargeScreen ? 24 : 18,
+        },
+
+        playlistStack: {
+          gap: isLargeScreen ? 26 : 18,
+        },
+      }),
+    [Theme, isLargeScreen],
+  );
 };
