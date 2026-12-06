@@ -1,395 +1,214 @@
-import { Container } from "@/components/container";
 import Input from "@/components/input/CInput";
-import KeyboardViewWithScroll from "@/components/keyboardView/keyboardViewWithScroll";
+import { useAlertStore } from "@/store/alert.store";
 import { useTheme } from "@/themes/theme.context";
 
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react-native";
+import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
-import { useResponsiveStyles } from "react-native-fluid-styles";
 
 import { useRegisterUserMutation } from "../api/api.queries";
-import { useAlertStore } from "@/store/alert.store";
+import { AuthShell, useAuthFormStyles, withOpacity } from "./AuthShell";
 
-const withOpacity = (color: string, opacity: number) => {
-  if (color.startsWith("#")) {
-    let hex = color.slice(1);
+interface SignUpFormValues {
+  email: string;
+  name: string;
+  password: string;
+}
 
-    if (hex.length === 3) {
-      hex = hex
-        .split("")
-        .map((char) => char + char)
-        .join("");
-    }
+/**
+ * Validates and normalizes sign-up form values into a registration payload.
+ * Returns null when any required field is missing or blank.
+ */
+export const buildRegisterPayload = (data: Partial<SignUpFormValues>) => {
+  const { password, name, email } = data;
 
-    if (/^[0-9a-fA-F]{6}$/.test(hex)) {
-      const r = parseInt(hex.slice(0, 2), 16);
-      const g = parseInt(hex.slice(2, 4), 16);
-      const b = parseInt(hex.slice(4, 6), 16);
-
-      return `rgba(${r}, ${g}, ${b}, ${opacity})`;
-    }
+  if (
+    typeof password !== "string" ||
+    !password.trim() ||
+    typeof name !== "string" ||
+    !name.trim() ||
+    typeof email !== "string" ||
+    !email.trim()
+  ) {
+    return null;
   }
 
-  return color;
+  return {
+    password: password.trim(),
+    name: name.trim(),
+    email: email.trim(),
+  };
 };
 
 const SignUp = () => {
   const { Theme } = useTheme();
   const router = useRouter();
-  const styles = useStyles();
+  const styles = useAuthFormStyles();
   const [showPassword, setShowPassword] = useState(false);
-  const { control, handleSubmit } = useForm();
+  const { control, handleSubmit } = useForm<SignUpFormValues>({
+    defaultValues: { email: "", name: "", password: "" },
+  });
   const { mutate, isPending } = useRegisterUserMutation();
   const success = useAlertStore((state) => state.success);
 
-  const handleRegister = (data: any) => {
-    const { password, name, email } = data;
+  const handleRegister = useCallback(
+    (data: Partial<SignUpFormValues>) => {
+      const payload = buildRegisterPayload(data);
 
-    if (
-      typeof password !== "string" ||
-      !password.trim() ||
-      typeof name !== "string" ||
-      !name.trim() ||
-      typeof email !== "string" ||
-      !email.trim()
-    ) {
-      Alert.alert("Error", "Complete all registration fields");
-      return;
-    }
+      if (!payload) {
+        Alert.alert("Error", "Complete all registration fields");
+        return;
+      }
 
-    const payload = {
-      password: password.trim(),
-      name: name.trim(),
-      email: email.trim(),
-    };
+      mutate(payload, {
+        onSuccess: ({ data: response }) => {
+          if (response.success) {
+            const bodyData = response?.data;
+            router.push({
+              pathname: "/(auth)/verfiy-otp",
+              params: {
+                userId: bodyData?.userId,
+                email: payload.email,
+                password: payload.password,
+              },
+            });
+            success("Registration Successfull", bodyData.message);
+          }
+        },
+      });
+    },
+    [mutate, router, success],
+  );
 
-    mutate(payload, {
-      onSuccess: ({ data }) => {
-        if (data.success) {
-          const bodyData = data?.data;
-          router.push({
-            pathname: "/(auth)/verfiy-otp",
-            params: {
-              userId: bodyData?.userId,
-              email: payload.email,
-              password: payload.password,
-            },
-          });
-          success("Registration Successfull", bodyData.message);
-        }
-      },
-    });
-  };
+  const onSubmit = useCallback(
+    (data: SignUpFormValues) => {
+      handleRegister(data);
+    },
+    [handleRegister],
+  );
 
-  const onSubmit = (data: any) => {
-    handleRegister(data);
+  const inputStyleConfig = {
+    container: styles.inputContainer,
+    input: styles.inputBox,
+    textInput: styles.inputText,
   };
 
   return (
-    <View style={styles.screen}>
-      {/* Theme-based top glow */}
-      <LinearGradient
-        colors={[
-          withOpacity(Theme.colors.primary, 0.18),
-          withOpacity(Theme.colors.primary, 0.06),
-          "transparent",
-        ]}
-        start={{ x: 1, y: 0 }}
-        end={{ x: 0.25, y: 0.7 }}
-        style={styles.topGlow}
-        pointerEvents="none"
-      />
+    <AuthShell
+      title="Create account"
+      subtitle="Create your account and start listening to your favorite music."
+      showcaseTitle="Join the rhythm"
+      showcaseSubtitle="Build playlists, save favorites, and take your music library with you on every device."
+    >
+      <View style={styles.form}>
+        <View style={styles.field}>
+          <Text style={styles.label}>Email</Text>
+          <Input
+            name="email"
+            control={control}
+            placeholder="you@example.com"
+            rules={{ required: "Email is required" }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            returnKeyType="next"
+            styles={inputStyleConfig}
+          />
+        </View>
 
-      {/* Theme-based bottom glow */}
-      <LinearGradient
-        colors={[
-          "transparent",
-          withOpacity(Theme.colors.primary, 0.04),
-          withOpacity(Theme.colors.primary, 0.12),
-        ]}
-        start={{ x: 0.8, y: 0.2 }}
-        end={{ x: 0, y: 1 }}
-        style={styles.bottomGlow}
-        pointerEvents="none"
-      />
+        <View style={styles.field}>
+          <Text style={styles.label}>Name</Text>
+          <Input
+            name="name"
+            control={control}
+            placeholder="Your name"
+            rules={{ required: "Name is required" }}
+            autoCapitalize="words"
+            autoCorrect={false}
+            returnKeyType="next"
+            styles={inputStyleConfig}
+          />
+        </View>
 
-      <KeyboardViewWithScroll>
-        <Container>
-          <View style={styles.container}>
-            <View style={styles.content}>
-              <View style={styles.header}>
-                <Text style={styles.title}>
-                  Create account
-                  <Text style={styles.dot}>.</Text>
-                </Text>
-
-                <Text style={styles.subtitle}>
-                  Create your account and start listening to your favorite
-                  music.
-                </Text>
-              </View>
-
-              <View style={styles.form}>
-                <View style={styles.field}>
-                  <Text style={styles.label}>Email</Text>
-
-                  <Input
-                    name="email"
-                    control={control}
-                    placeholder="Email"
-                    rules={{ required: "Email is required" }}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="email-address"
-                    style={styles.input}
+        <View style={styles.field}>
+          <Text style={styles.label}>Password</Text>
+          <Input
+            name="password"
+            control={control}
+            placeholder="Create a password"
+            rules={{ required: "Password is required" }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry={!showPassword}
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              void handleSubmit(onSubmit)();
+            }}
+            styles={inputStyleConfig}
+            rightItem={
+              <Pressable
+                onPress={() => setShowPassword((prev) => !prev)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showPassword ? "Hide password" : "Show password"
+                }
+                style={styles.eyeButton}
+              >
+                {showPassword ? (
+                  <EyeOff
+                    size={18}
+                    color={withOpacity(Theme.colors.text, 0.65)}
                   />
-                </View>
+                ) : (
+                  <Eye size={18} color={withOpacity(Theme.colors.text, 0.65)} />
+                )}
+              </Pressable>
+            }
+          />
+        </View>
 
-                <View style={styles.field}>
-                  <Text style={styles.label}>Name</Text>
-
-                  <Input
-                    name="name"
-                    control={control}
-                    placeholder="Name"
-                    rules={{ required: "Name is required" }}
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                    style={styles.input}
-                  />
-                </View>
-
-                <View style={styles.field}>
-                  <View style={styles.passwordHeader}>
-                    <Text style={styles.label}>Password</Text>
-
-                    <Pressable
-                      onPress={() => setShowPassword((prev) => !prev)}
-                      hitSlop={10}
-                    >
-                      <Text style={styles.showPassword}>
-                        {showPassword ? "Hide" : "Show"}
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  <Input
-                    name="password"
-                    control={control}
-                    placeholder="Password"
-                    rules={{ required: "Password is required" }}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    style={styles.input}
-                    secureTextEntry={!showPassword}
-                  />
-                </View>
-
-                <Pressable
-                  disabled={isPending}
-                  onPress={handleSubmit(onSubmit) as any}
-                  style={({ pressed }) => [
-                    styles.registerButton,
-                    isPending && styles.registerButtonDisabled,
-                    pressed && !isPending && styles.buttonPressed,
-                  ]}
-                >
-                  {isPending ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={Theme.colors.background}
-                    />
-                  ) : (
-                    <Text style={styles.registerButtonText}>
-                      Create Account
-                    </Text>
-                  )}
-                </Pressable>
-              </View>
-
-              <View style={styles.dividerContainer}>
-                <View style={styles.divider} />
-                <Text style={styles.orText}>or</Text>
-                <View style={styles.divider} />
-              </View>
-
-              <View style={styles.loginContainer}>
-                <Text style={styles.loginText}>Already have an account? </Text>
-
-                <Pressable
-                  onPress={() => router.push("/(auth)/sign-in" as any)}
-                  hitSlop={8}
-                >
-                  <Text style={styles.loginButton}>Log in</Text>
-                </Pressable>
-              </View>
+        <Pressable
+          disabled={isPending}
+          onPress={() => {
+            void handleSubmit(onSubmit)();
+          }}
+          style={({ pressed }) => [
+            styles.submitButton,
+            isPending && styles.submitButtonDisabled,
+            pressed && !isPending && styles.buttonPressed,
+          ]}
+        >
+          {isPending ? (
+            <ActivityIndicator size="small" color={Theme.colors.background} />
+          ) : (
+            <View style={styles.submitButtonContent}>
+              <Text style={styles.submitButtonText}>Create Account</Text>
+              <ArrowRight size={18} color={Theme.colors.background} />
             </View>
-          </View>
-        </Container>
-      </KeyboardViewWithScroll>
-    </View>
+          )}
+        </Pressable>
+      </View>
+
+      <View style={styles.dividerContainer}>
+        <View style={styles.divider} />
+        <Text style={styles.orText}>or</Text>
+        <View style={styles.divider} />
+      </View>
+
+      <View style={styles.footerContainer}>
+        <Text style={styles.footerText}>Already have an account? </Text>
+        <Pressable
+          onPress={() => router.push("/(auth)/sign-in" as any)}
+          hitSlop={8}
+        >
+          <Text style={styles.footerLink}>Log in</Text>
+        </Pressable>
+      </View>
+    </AuthShell>
   );
 };
 
 export default SignUp;
-
-const useStyles = () => {
-  const { Theme } = useTheme();
-
-  return useResponsiveStyles(() => ({
-    screen: {
-      flex: 1,
-      backgroundColor: Theme.colors.background,
-    },
-
-    topGlow: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      width: "100%",
-      height: "55%",
-    },
-
-    bottomGlow: {
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      width: "80%",
-      height: "45%",
-    },
-
-    container: {
-      flex: 1,
-    },
-
-    content: {
-      flex: 1,
-      justifyContent: "center",
-      paddingHorizontal: 24,
-      paddingVertical: 24,
-    },
-
-    header: {
-      marginBottom: 32,
-    },
-
-    title: {
-      fontSize: 32,
-      fontWeight: "700",
-      color: Theme.colors.text,
-      marginBottom: 10,
-    },
-
-    dot: {
-      color: Theme.colors.primary,
-    },
-
-    subtitle: {
-      fontSize: 15,
-      lineHeight: 22,
-      color: withOpacity(Theme.colors.text, 0.72),
-    },
-
-    form: {
-      gap: 18,
-    },
-
-    field: {
-      gap: 8,
-    },
-
-    label: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: Theme.colors.text,
-    },
-
-    input: {
-      flex: 1,
-      fontSize: 15,
-      color: Theme.colors.background,
-      paddingVertical: 0,
-    },
-
-    passwordHeader: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
-
-    showPassword: {
-      fontSize: 13,
-      fontWeight: "600",
-      color: Theme.colors.primary,
-      marginLeft: 10,
-    },
-
-    registerButton: {
-      minHeight: 54,
-      borderRadius: 16,
-      backgroundColor: Theme.colors.primary,
-      alignItems: "center",
-      justifyContent: "center",
-      marginTop: 4,
-      shadowColor: Theme.colors.primary,
-      shadowOffset: { width: 0, height: 5 },
-      shadowOpacity: 0.22,
-      shadowRadius: 8,
-      elevation: 4,
-    },
-
-    registerButtonDisabled: {
-      backgroundColor: Theme.colors.secondary,
-      shadowOpacity: 0,
-      elevation: 0,
-    },
-
-    buttonPressed: {
-      opacity: 0.85,
-    },
-
-    registerButtonText: {
-      fontSize: 15,
-      fontWeight: "700",
-      color: Theme.colors.background,
-    },
-
-    dividerContainer: {
-      flexDirection: "row",
-      alignItems: "center",
-      marginVertical: 28,
-    },
-
-    divider: {
-      flex: 1,
-      height: 1,
-      backgroundColor: Theme.colors.accent,
-    },
-
-    orText: {
-      fontSize: 13,
-      color: withOpacity(Theme.colors.text, 0.65),
-      marginHorizontal: 14,
-    },
-
-    loginContainer: {
-      flexDirection: "row",
-      justifyContent: "center",
-      alignItems: "center",
-    },
-
-    loginText: {
-      fontSize: 14,
-      color: Theme.colors.text,
-    },
-
-    loginButton: {
-      fontSize: 14,
-      fontWeight: "700",
-      color: Theme.colors.primary,
-    },
-  }));
-};
