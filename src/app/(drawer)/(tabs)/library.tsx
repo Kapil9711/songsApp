@@ -4,35 +4,36 @@ import NowPlayingBackground from "@/components/nowPlayingBackground";
 import { SongSmallCard } from "@/components/songs/songSmalCard";
 import { SafeSide } from "@/hooks/useInsetStyle";
 import { withOpacity } from "@/screens/auth";
+import {
+  DOWNLOADS_LARGE_BREAKPOINT,
+  MemoizedDownloadsHeroPanel,
+} from "@/screens/library/components/DownloadsHeroPanel";
 import { useDownloadStore } from "@/store/donwload.store";
 import { usePlayerStore } from "@/store/player.store";
 import { useTheme } from "@/themes/theme.context";
 import { convertSongListToPlayerList } from "@/utils/convertSongListToPlayerList";
 import { downloadService } from "@/utils/download.service";
 import { handleSongPlay } from "@/utils/handleSongPlay";
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
+import { CloudOff, Music2, RefreshCw } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { useResponsive } from "react-native-fluid-styles";
-
-// Update this import if your DownloadService is located elsewhere.
-// import {
-//   downloadService,
-//   type DownloadedSong,
-// } from
 
 export default function DownloadedSongsScreen() {
   const { Theme } = useTheme();
-  const r = useResponsive();
-  const styles = useStyles();
+  const { width } = useWindowDimensions();
+  const isLargeScreen = width >= DOWNLOADS_LARGE_BREAKPOINT;
+  const trackColumns = width >= 1080 ? 2 : 1;
+  const styles = useStyles(isLargeScreen);
 
   const songs = useDownloadStore((state) => state.downloadedSongs);
   const setDownloadedSongs = useDownloadStore(
@@ -40,21 +41,17 @@ export default function DownloadedSongsScreen() {
   );
   const isLoading = useDownloadStore((state) => state.isLoading);
   const setLoading = useDownloadStore((state) => state.setLoading);
-  // const [songs, setSongs] = useState<DownloadedSong[]>([]);
-  // const [isLoading, setIsLoading] = useState(true);
+
+  const [filterQuery, setFilterQuery] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const activeMediaId = usePlayerStore((state) => state.activeTrack?.mediaId);
 
-  /**
-   * Load downloaded songs from local storage.
-   */
   const loadDownloadedSongs = useCallback(
     async (refresh = false) => {
       try {
         setError(null);
-
         if (refresh) {
           setIsRefreshing(true);
         } else {
@@ -62,11 +59,9 @@ export default function DownloadedSongsScreen() {
         }
 
         const downloaded = await downloadService.getDownloadedSongs();
-
         setDownloadedSongs(downloaded);
       } catch (err) {
         console.error("Failed to load downloaded songs:", err);
-
         setError(
           "Couldn't load your downloaded songs. Pull down to try again.",
         );
@@ -78,24 +73,11 @@ export default function DownloadedSongsScreen() {
     [setDownloadedSongs, setLoading],
   );
 
-  /**
-   * Reload whenever the screen becomes active.
-   */
   useFocusEffect(
     useCallback(() => {
       void loadDownloadedSongs();
     }, [loadDownloadedSongs]),
   );
-
-  /**
-   * Adapt downloaded songs to the song structure used by the existing
-   * SongSmallCard and player utilities.
-   *
-   * IMPORTANT:
-   * Your player converter must preserve the localUri as the playback URL.
-   * If it always selects a streaming URL, update the converter to support
-   * local downloads explicitly.
-   */
 
   const playableSongs = useMemo(
     () =>
@@ -103,32 +85,63 @@ export default function DownloadedSongsScreen() {
         ...song,
         id: String(song.id),
         name: song.name ?? "Unknown song",
-
-        // Adapt the local file to the URL structure expected by your app.
         downloadUrl: [
           { url: song.localUri, quality: "320kbps" },
           { url: song.localUri, quality: "320kbps" },
           { url: song.localUri, quality: "320kbps" },
           { url: song.localUri, quality: "320kbps" },
-          {
-            url: song.localUri,
-            quality: "320kbps",
-          },
+          { url: song.localUri, quality: "320kbps" },
         ],
-
         image: song.image,
       })),
     [songs],
   );
 
+  const coverImages = useMemo(() => {
+    const urls: string[] = [];
+    for (const item of playableSongs) {
+      const url =
+        item?.image?.[2]?.url ?? item?.image?.[1]?.url ?? item?.image?.[0]?.url;
+      if (url && !urls.includes(url)) {
+        urls.push(url);
+      }
+      if (urls.length >= 4) break;
+    }
+    return urls;
+  }, [playableSongs]);
+
+  const filteredSongs = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return playableSongs;
+
+    return playableSongs.filter((song) => {
+      const title = String(song.name ?? "").toLowerCase();
+      const artistList = Array.isArray((song as any)?.artists?.primary)
+        ? (song as any).artists.primary
+            .map((a: any) => a.name)
+            .join(" ")
+            .toLowerCase()
+        : "";
+      return title.includes(q) || artistList.includes(q);
+    });
+  }, [playableSongs, filterQuery]);
+
   const playerList = useMemo(
-    () => convertSongListToPlayerList(playableSongs),
-    [playableSongs],
+    () => convertSongListToPlayerList(filteredSongs),
+    [filteredSongs],
   );
 
-  /**
-   * Render an individual downloaded song.
-   */
+  const handlePlayAll = useCallback(() => {
+    if (!playerList.length) return;
+    void handleSongPlay(0, playerList);
+  }, [playerList]);
+
+  const handleShuffle = useCallback(() => {
+    if (!playerList.length) return;
+    const randomIndex = Math.floor(Math.random() * playerList.length);
+    void handleSongPlay(randomIndex, playerList);
+  }, [playerList]);
+
   const renderSong = useCallback(
     ({
       item,
@@ -140,114 +153,92 @@ export default function DownloadedSongsScreen() {
       const isActive = activeMediaId === item.id;
 
       return (
-        <Pressable
-          style={({ pressed }) => [
-            styles.songItem,
-            pressed && styles.songItemPressed,
-          ]}
-        >
+        <View style={styles.songCell}>
           <SongSmallCard
             isShowButton={false}
             isActive={isActive}
             title={item.name ?? "Unknown song"}
-            image={item.image?.[2]?.url}
+            image={
+              item.image?.[2]?.url ??
+              item.image?.[1]?.url ??
+              item.image?.[0]?.url
+            }
             number={index + 1}
             song={item}
             onPress={() => handleSongPlay(index, playerList)}
           />
-        </Pressable>
+        </View>
       );
     },
-    [activeMediaId, playerList, playableSongs, styles],
+    [activeMediaId, playerList, styles.songCell],
   );
 
-  /**
-   * Screen header.
-   */
-  const renderHeader = useCallback(
-    () => (
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={styles.titleRow}>
-            <Text style={styles.title}>Downloads</Text>
-
-            <View style={styles.titleDot} />
-          </View>
-
-          <Text style={styles.subtitle}>Your music, available offline</Text>
-        </View>
-
-        <View style={styles.countCard}>
-          <Text style={styles.count}>{songs.length}</Text>
-
-          <Text style={styles.countLabel}>
-            {songs.length === 1 ? "song" : "songs"}
-          </Text>
-        </View>
-      </View>
-    ),
-    [songs.length, styles],
+  const heroPanel = (
+    <MemoizedDownloadsHeroPanel
+      totalCount={playableSongs.length}
+      coverImages={coverImages}
+      filterQuery={filterQuery}
+      onChangeFilter={setFilterQuery}
+      onPlayAll={handlePlayAll}
+      onShuffle={handleShuffle}
+      isLargeScreen={isLargeScreen}
+    />
   );
 
-  /**
-   * Empty state and error state.
-   */
-  const renderEmpty = useCallback(() => {
-    if (isLoading) {
-      return null;
-    }
-
-    return (
-      <View style={styles.emptyState}>
-        <View style={styles.emptyIcon}>
-          <Ionicons
-            name="cloud-download-outline"
-            size={r.ms(30)}
-            color={Theme.colors.primary}
-          />
-        </View>
-
-        <Text style={styles.emptyTitle}>
-          {error ? "Something went wrong" : "No downloads yet"}
-        </Text>
-
-        <Text style={styles.emptyText}>
-          {error ??
-            "Songs you download will appear here, ready to play offline."}
-        </Text>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void loadDownloadedSongs(true)}
-          style={({ pressed }) => [
-            styles.retryButton,
-            pressed && styles.retryButtonPressed,
-          ]}
-        >
-          <Ionicons
-            name="refresh"
-            size={r.ms(15)}
-            color={Theme.colors.background}
-          />
-
-          <Text style={styles.retryText}>Refresh</Text>
-        </Pressable>
+  const emptyComponent = !isLoading ? (
+    <View style={styles.emptyState}>
+      <View style={styles.emptyIcon}>
+        {filterQuery.trim() ? (
+          <Music2 size={26} color={Theme.colors.primary} />
+        ) : (
+          <CloudOff size={26} color={Theme.colors.primary} />
+        )}
       </View>
-    );
-  }, [
-    Theme.colors.background,
-    Theme.colors.primary,
-    error,
-    isLoading,
-    loadDownloadedSongs,
-    r,
-    styles,
-  ]);
+
+      <Text style={styles.emptyTitle}>
+        {error
+          ? "Something went wrong"
+          : filterQuery.trim()
+            ? "No matching downloads"
+            : "No downloads yet"}
+      </Text>
+
+      <Text style={styles.emptyDescription}>
+        {error
+          ? error
+          : filterQuery.trim()
+            ? `Nothing in your downloads matches "${filterQuery.trim()}".`
+            : "Songs you download will appear here, ready to play offline."}
+      </Text>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          if (filterQuery.trim()) {
+            setFilterQuery("");
+          } else {
+            void loadDownloadedSongs(true);
+          }
+        }}
+        style={({ pressed }) => [
+          styles.actionButton,
+          pressed && styles.pressed,
+        ]}
+      >
+        {!filterQuery.trim() ? (
+          <RefreshCw size={14} color={Theme.colors.background} />
+        ) : null}
+        <Text style={styles.actionButtonText}>
+          {filterQuery.trim() ? "Clear filter" : "Refresh"}
+        </Text>
+      </Pressable>
+    </View>
+  ) : undefined;
 
   return (
     <Container
       style={{
-        maxWidth: "100%",
+        maxWidth: isLargeScreen ? 1280 : "100%",
         backgroundColor: Theme.colors.background,
       }}
       insetStyle={{
@@ -256,198 +247,224 @@ export default function DownloadedSongsScreen() {
       }}
     >
       <NowPlayingBackground />
-
       <Loading loading={isLoading} />
 
-      <View style={styles.container}>
-        <FlatList
-          data={playableSongs}
-          keyExtractor={(item, index) =>
-            String(item.id ?? item.localUri ?? index)
-          }
-          renderItem={renderSong}
-          ListHeaderComponent={renderHeader}
-          ListEmptyComponent={renderEmpty}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={() => void loadDownloadedSongs(true)}
-              tintColor={Theme.colors.primary}
-              colors={[Theme.colors.primary]}
-            />
-          }
-          initialNumToRender={12}
-          maxToRenderPerBatch={12}
-          updateCellsBatchingPeriod={50}
-          windowSize={7}
-          removeClippedSubviews
-          extraData={activeMediaId}
-        />
+      <View style={styles.screen}>
+        {isLargeScreen ? (
+          <View style={styles.splitLayout}>
+            <ScrollView
+              style={styles.leftColumn}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.leftScroll}
+            >
+              {heroPanel}
+            </ScrollView>
+
+            <View style={styles.rightColumn}>
+              <FlatList
+                key={`dl-large-${trackColumns}`}
+                data={filteredSongs}
+                numColumns={trackColumns}
+                columnWrapperStyle={
+                  trackColumns > 1 ? styles.columnWrapper : undefined
+                }
+                keyExtractor={(item, index) =>
+                  String(item.id ?? item.localUri ?? index)
+                }
+                renderItem={renderSong}
+                ListHeaderComponent={
+                  filteredSongs.length > 0 ? (
+                    <View style={styles.listHeader}>
+                      <Text style={styles.listHeaderTitle}>Offline Tracks</Text>
+                      <Text style={styles.listHeaderCount}>
+                        {filteredSongs.length}{" "}
+                        {filteredSongs.length === 1 ? "track" : "tracks"}
+                      </Text>
+                    </View>
+                  ) : undefined
+                }
+                ListEmptyComponent={emptyComponent}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.listContentLarge}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={isRefreshing}
+                    onRefresh={() => void loadDownloadedSongs(true)}
+                    tintColor={Theme.colors.primary}
+                    colors={[Theme.colors.primary]}
+                  />
+                }
+                keyboardShouldPersistTaps="handled"
+                extraData={activeMediaId}
+              />
+            </View>
+          </View>
+        ) : (
+          <FlatList
+            key="dl-mobile-1"
+            data={filteredSongs}
+            keyExtractor={(item, index) =>
+              String(item.id ?? item.localUri ?? index)
+            }
+            renderItem={renderSong}
+            ListHeaderComponent={
+              <View style={styles.mobileHeaderWrap}>{heroPanel}</View>
+            }
+            ListEmptyComponent={emptyComponent}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContentMobile}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshing}
+                onRefresh={() => void loadDownloadedSongs(true)}
+                tintColor={Theme.colors.primary}
+                colors={[Theme.colors.primary]}
+              />
+            }
+            keyboardShouldPersistTaps="handled"
+            extraData={activeMediaId}
+          />
+        )}
       </View>
     </Container>
   );
 }
 
-/**
- * Screen styles.
- */
-const useStyles = () => {
+const useStyles = (isLargeScreen: boolean) => {
   const { Theme } = useTheme();
-  const r = useResponsive();
 
-  const primary = Theme.colors.primary;
-  const background = Theme.colors.background;
-  const text = Theme.colors.text;
-  const border = Theme.styles.Card.borderColor;
-  const cardBackground = Theme.styles.Card.backgroundColor;
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        screen: {
+          flex: 1,
+          minHeight: 0,
+        },
 
-  return StyleSheet.create({
-    container: {
-      flex: 1,
-      minHeight: 0,
-      backgroundColor: "transparent",
-    },
+        splitLayout: {
+          flex: 1,
+          flexDirection: "row",
+          paddingHorizontal: 16,
+          paddingTop: 14,
+          gap: 20,
+        },
 
-    header: {
-      paddingBottom: r.ms(12),
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-    },
+        leftColumn: {
+          flex: 0.85,
+          minWidth: 260,
+          maxWidth: 340,
+        },
 
-    headerLeft: {
-      flex: 1,
-      minWidth: 0,
-    },
+        leftScroll: {
+          paddingBottom: 120,
+        },
 
-    titleRow: {
-      flexDirection: "row",
-      alignItems: "center",
-    },
+        rightColumn: {
+          flex: 1.45,
+          minWidth: 0,
+        },
 
-    title: {
-      fontSize: r.ms(26),
-      lineHeight: r.ms(31),
-      fontWeight: "800",
-      letterSpacing: -0.8,
-      color: text,
-    },
+        listHeader: {
+          flexDirection: "row",
+          alignItems: "baseline",
+          justifyContent: "space-between",
+          paddingBottom: 10,
+        },
 
-    titleDot: {
-      width: r.ms(6),
-      height: r.ms(6),
-      borderRadius: r.ms(3),
-      marginLeft: r.ms(5),
-      marginTop: r.ms(12),
-      backgroundColor: primary,
-    },
+        listHeaderTitle: {
+          fontSize: 18,
+          fontWeight: "800",
+          color: Theme.colors.text,
+        },
 
-    subtitle: {
-      marginTop: r.ms(3),
-      fontSize: r.ms(10.5),
-      color: text,
-      opacity: 0.7,
-    },
+        listHeaderCount: {
+          fontSize: 12,
+          fontWeight: "600",
+          color: withOpacity(Theme.colors.text, 0.6),
+        },
 
-    countCard: {
-      width: r.ms(58),
-      height: r.ms(58),
-      marginLeft: r.ms(12),
-      borderRadius: r.ms(17),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: withOpacity(background, 0.7),
+        mobileHeaderWrap: {
+          paddingTop: 10,
+          paddingBottom: 14,
+        },
 
-      borderWidth: 1,
-      borderColor: border,
-    },
+        listContentMobile: {
+          paddingHorizontal: 10,
+          paddingBottom: 120,
+          gap: 8,
+          flexGrow: 1,
+        },
 
-    count: {
-      fontSize: r.ms(18),
-      lineHeight: r.ms(21),
-      fontWeight: "800",
-      color: text,
-    },
+        listContentLarge: {
+          paddingBottom: 120,
+          gap: 8,
+          flexGrow: 1,
+        },
 
-    countLabel: {
-      marginTop: r.ms(2),
-      fontSize: r.ms(8.5),
-      fontWeight: "500",
-      color: text,
-      opacity: 0.75,
-    },
+        columnWrapper: {
+          gap: 10,
+        },
 
-    listContent: {
-      paddingTop: r.ms(10),
-      paddingHorizontal: r.ms(5),
-      paddingBottom: r.ms(130),
-      flexGrow: 1,
-    },
+        songCell: {
+          flex: 1,
+        },
 
-    songItem: {
-      borderRadius: r.ms(17),
-    },
+        emptyState: {
+          alignItems: "center",
+          justifyContent: "center",
+          paddingVertical: isLargeScreen ? 72 : 48,
+          paddingHorizontal: 24,
+          gap: 10,
+        },
 
-    songItemPressed: {
-      opacity: 0.72,
-      transform: [{ scale: 0.985 }],
-    },
+        emptyIcon: {
+          width: 58,
+          height: 58,
+          borderRadius: 18,
+          backgroundColor: withOpacity(Theme.colors.primary, 0.14),
+          borderWidth: 1,
+          borderColor: withOpacity(Theme.colors.primary, 0.25),
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 4,
+        },
 
-    emptyState: {
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: r.ms(28),
-      paddingTop: r.ms(60),
-    },
+        emptyTitle: {
+          fontSize: 18,
+          fontWeight: "800",
+          color: Theme.colors.text,
+          textAlign: "center",
+        },
 
-    emptyIcon: {
-      width: r.ms(66),
-      height: r.ms(66),
-      borderRadius: r.ms(22),
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: `${primary}15`,
-      marginBottom: r.ms(16),
-    },
+        emptyDescription: {
+          fontSize: 13,
+          lineHeight: 20,
+          color: withOpacity(Theme.colors.text, 0.65),
+          textAlign: "center",
+          maxWidth: 320,
+        },
 
-    emptyTitle: {
-      fontSize: r.ms(17),
-      fontWeight: "800",
-      color: text,
-      textAlign: "center",
-    },
+        actionButton: {
+          marginTop: 8,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 7,
+          paddingHorizontal: 18,
+          paddingVertical: 10,
+          borderRadius: 999,
+          backgroundColor: Theme.colors.primary,
+        },
 
-    emptyText: {
-      marginTop: r.ms(7),
-      fontSize: r.ms(12),
-      lineHeight: r.ms(18),
-      color: text,
-      opacity: 0.7,
-      textAlign: "center",
-    },
+        actionButtonText: {
+          fontSize: 13,
+          fontWeight: "700",
+          color: Theme.colors.background,
+        },
 
-    retryButton: {
-      marginTop: r.ms(16),
-      paddingHorizontal: r.ms(16),
-      minHeight: r.ms(38),
-      borderRadius: r.ms(11),
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: r.ms(7),
-      backgroundColor: primary,
-    },
-
-    retryButtonPressed: {
-      opacity: 0.75,
-    },
-
-    retryText: {
-      color: background,
-      fontSize: r.ms(12),
-      fontWeight: "700",
-    },
-  });
+        pressed: {
+          opacity: 0.84,
+        },
+      }),
+    [Theme, isLargeScreen],
+  );
 };
