@@ -6,7 +6,7 @@ import { handleSongPlay } from "@/utils/handleSongPlay";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Play, Search, Shuffle, Volume2 } from "lucide-react-native";
-import { memo, useCallback, useMemo } from "react";
+import { ReactNode, memo, useCallback, useMemo } from "react";
 import {
   Image,
   Pressable,
@@ -49,9 +49,10 @@ export const extractSongMeta = (item: any) => {
 
 interface HomeHeroSectionProps {
   tracks: any[];
+  middleSlot?: ReactNode;
 }
 
-const HomeHeroSection = ({ tracks }: HomeHeroSectionProps) => {
+const HomeHeroSection = ({ tracks, middleSlot }: HomeHeroSectionProps) => {
   const { Theme } = useTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -118,6 +119,8 @@ const HomeHeroSection = ({ tracks }: HomeHeroSectionProps) => {
           </Pressable>
         </View>
       </View>
+
+      {middleSlot}
 
       {/* Bento Hero: Featured Spotlight + Quick Picks */}
       {spotlightMeta ? (

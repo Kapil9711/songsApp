@@ -65,12 +65,17 @@ export default function HomeScreen() {
       >
         <Container style={styles.maxContainer} insetStyle={insetStyles}>
           <View style={styles.feed}>
-            <MemoizedLocalRadioShowcase
-              featuredOnly
-              onOpenRadioTab={() => router.push("/(drawer)/(tabs)/radio" as any)}
+            <MemoizedHomeHeroSection
+              tracks={heroTracks}
+              middleSlot={
+                <MemoizedLocalRadioShowcase
+                  featuredOnly
+                  onOpenRadioTab={() =>
+                    router.push("/(drawer)/(tabs)/radio" as any)
+                  }
+                />
+              }
             />
-
-            <MemoizedHomeHeroSection tracks={heroTracks} />
 
             <MemoizedHomeFilterBar
               selectedId={selectedCategory}

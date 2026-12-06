@@ -643,8 +643,8 @@ const useStyles = (isLargeScreen: boolean, cols: number) => {
         },
 
         homeFeaturedWrapper: {
-          paddingHorizontal: isLargeScreen ? 28 : 16,
-          paddingTop: 8,
+          paddingHorizontal: 0,
+          paddingTop: 0,
         },
 
         homeStageCard: {
