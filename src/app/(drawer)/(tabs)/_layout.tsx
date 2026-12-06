@@ -24,6 +24,7 @@ export default function TabsLayout() {
       }}
     >
       <TopTabs.Screen name="home" options={{ title: "Home" }} />
+      <TopTabs.Screen name="radio" options={{ title: "Radio" }} />
       <TopTabs.Screen name="search" options={{ title: "Search" }} />
       <TopTabs.Screen name="favorite" options={{ title: "Favorite" }} />
       {/* Uncomment when these routes are ready */}

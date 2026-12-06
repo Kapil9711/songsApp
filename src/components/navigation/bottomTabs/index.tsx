@@ -18,6 +18,13 @@ const TAB_ROUTES = [
     activeIcon: "home",
   },
   {
+    name: "radio",
+    path: "/radio",
+    label: "Radio",
+    icon: "radio-outline",
+    activeIcon: "radio",
+  },
+  {
     name: "search",
     path: "/search",
     label: "Search",
