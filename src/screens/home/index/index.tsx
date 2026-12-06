@@ -5,6 +5,7 @@ import { FadeTop } from "@/components/topFade";
 import { SafeSide } from "@/hooks/useInsetStyle";
 import { useTrendingSongsQuery } from "@/shared/api/api.queries";
 import { useTheme } from "@/themes/theme.context";
+import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ScrollView,
@@ -20,10 +21,12 @@ import {
   HOME_LARGE_BREAKPOINT,
   MemoizedHomeHeroSection,
 } from "./components/HomeHeroSection";
+import { MemoizedLocalRadioShowcase } from "./components/HomeRadioGrid";
 import { MemoizedShowHorizontalPlaylist } from "./components/showHorizontalPlaylist";
 import { MemoizedShowTrendingSongs } from "./components/showTrendingSong";
 
 export default function HomeScreen() {
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isLargeScreen = width >= HOME_LARGE_BREAKPOINT;
   const styles = useStyles(isLargeScreen);
@@ -62,6 +65,11 @@ export default function HomeScreen() {
       >
         <Container style={styles.maxContainer} insetStyle={insetStyles}>
           <View style={styles.feed}>
+            <MemoizedLocalRadioShowcase
+              featuredOnly
+              onOpenRadioTab={() => router.push("/(drawer)/(tabs)/radio" as any)}
+            />
+
             <MemoizedHomeHeroSection tracks={heroTracks} />
 
             <MemoizedHomeFilterBar
