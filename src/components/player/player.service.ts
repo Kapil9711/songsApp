@@ -88,9 +88,16 @@ function registerListeners() {
   });
 
   TrackPlayer.addEventListener(Event.PlaybackStateChanged, ({ state }) => {
-    usePlayerStore
-      .getState()
-      .setPlayback(TrackPlayer.isPlaying(), String(state));
+    const playing = TrackPlayer.isPlaying();
+    usePlayerStore.getState().setPlayback(playing, String(state));
+    if (playing) {
+      const settings = useSettingsStore.getState();
+      void AudioEffects.setEqualizer(
+        settings.equalizerEnabled,
+        settings.equalizerBands,
+      );
+      void AudioEffects.setReverb(settings.reverbPercent);
+    }
   });
 
   TrackPlayer.addEventListener(Event.MediaItemTransition, ({ item, index }) => {

@@ -12,33 +12,87 @@ class AudioEffectsModule : Module() {
   private var equalizer: Equalizer? = null
   private var envReverb: EnvironmentalReverb? = null
   private var presetReverb: PresetReverb? = null
+  private var attachedEqSessionId: Int = -1
+  private var attachedReverbSessionId: Int = -1
 
-  private fun ensureEqualizer(): Equalizer? {
-    if (equalizer != null) return equalizer
+  private fun getActiveAudioSessionId(): Int {
     return try {
-      Equalizer(0, 0).also { equalizer = it }
+      val serviceClass = Class.forName(
+        "com.doublesymmetry.trackplayer.TrackPlayerPlaybackService",
+      )
+      val companionField = serviceClass.getDeclaredField("Companion")
+      val companion = companionField.get(null)
+      val getter = companion.javaClass.getMethod("getCurrentAudioSessionId")
+      val sessionId = getter.invoke(companion) as? Int ?: 0
+      sessionId
+    } catch (_: Throwable) {
+      0
+    }
+  }
+
+  private fun ensureEqualizer(sessionId: Int): Equalizer? {
+    if (equalizer != null && attachedEqSessionId == sessionId) {
+      return equalizer
+    }
+    try {
+      equalizer?.release()
+    } catch (_: Throwable) {
+    } finally {
+      equalizer = null
+      attachedEqSessionId = -1
+    }
+
+    return try {
+      Equalizer(0, sessionId).also {
+        equalizer = it
+        attachedEqSessionId = sessionId
+      }
     } catch (e: Throwable) {
-      Log.w("AudioEffects", "Equalizer init failed: ${e.message}")
+      Log.w("AudioEffects", "Equalizer init failed (session=$sessionId): ${e.message}")
       null
     }
   }
 
-  private fun ensureEnvReverb(): EnvironmentalReverb? {
-    if (envReverb != null) return envReverb
+  private fun ensureEnvReverb(sessionId: Int): EnvironmentalReverb? {
+    if (envReverb != null && attachedReverbSessionId == sessionId) {
+      return envReverb
+    }
+    try {
+      envReverb?.release()
+    } catch (_: Throwable) {
+    } finally {
+      envReverb = null
+    }
+
     return try {
-      EnvironmentalReverb(0, 0).also { envReverb = it }
+      EnvironmentalReverb(0, sessionId).also {
+        envReverb = it
+        attachedReverbSessionId = sessionId
+      }
     } catch (e: Throwable) {
-      Log.w("AudioEffects", "EnvironmentalReverb init failed: ${e.message}")
+      Log.w("AudioEffects", "EnvironmentalReverb init failed (session=$sessionId): ${e.message}")
       null
     }
   }
 
-  private fun ensurePresetReverb(): PresetReverb? {
-    if (presetReverb != null) return presetReverb
+  private fun ensurePresetReverb(sessionId: Int): PresetReverb? {
+    if (presetReverb != null && attachedReverbSessionId == sessionId) {
+      return presetReverb
+    }
+    try {
+      presetReverb?.release()
+    } catch (_: Throwable) {
+    } finally {
+      presetReverb = null
+    }
+
     return try {
-      PresetReverb(0, 0).also { presetReverb = it }
+      PresetReverb(0, sessionId).also {
+        presetReverb = it
+        attachedReverbSessionId = sessionId
+      }
     } catch (e: Throwable) {
-      Log.w("AudioEffects", "PresetReverb init failed: ${e.message}")
+      Log.w("AudioEffects", "PresetReverb init failed (session=$sessionId): ${e.message}")
       null
     }
   }
@@ -49,6 +103,7 @@ class AudioEffectsModule : Module() {
     } catch (_: Throwable) {
     } finally {
       equalizer = null
+      attachedEqSessionId = -1
     }
 
     try {
@@ -63,6 +118,7 @@ class AudioEffectsModule : Module() {
     } catch (_: Throwable) {
     } finally {
       presetReverb = null
+      attachedReverbSessionId = -1
     }
   }
 
@@ -70,7 +126,9 @@ class AudioEffectsModule : Module() {
     Name("AudioEffects")
 
     AsyncFunction("setEqualizer") { enabled: Boolean, bandsDb: List<Double> ->
-      val eq = ensureEqualizer() ?: return@AsyncFunction false
+      val sessionId = getActiveAudioSessionId()
+      if (sessionId <= 0) return@AsyncFunction false
+      val eq = ensureEqualizer(sessionId) ?: return@AsyncFunction false
       return@AsyncFunction try {
         eq.enabled = enabled
         if (enabled && bandsDb.isNotEmpty()) {
@@ -93,10 +151,11 @@ class AudioEffectsModule : Module() {
     }
 
     AsyncFunction("setReverb") { percent: Int ->
+      val sessionId = getActiveAudioSessionId()
+      if (sessionId <= 0) return@AsyncFunction false
       val clamped = percent.coerceIn(0, 100)
 
-      // Prefer EnvironmentalReverb on session 0 (PresetReverb is aux-only on many devices).
-      val env = ensureEnvReverb()
+      val env = ensureEnvReverb(sessionId)
       if (env != null) {
         return@AsyncFunction try {
           if (clamped == 0) {
@@ -118,7 +177,7 @@ class AudioEffectsModule : Module() {
         }
       }
 
-      val presetRev = ensurePresetReverb() ?: return@AsyncFunction false
+      val presetRev = ensurePresetReverb(sessionId) ?: return@AsyncFunction false
       return@AsyncFunction try {
         if (clamped == 0) {
           presetRev.preset = PresetReverb.PRESET_NONE
